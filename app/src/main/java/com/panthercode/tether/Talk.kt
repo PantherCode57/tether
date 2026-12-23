@@ -142,7 +142,7 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
     private lateinit var name: TextView
     private lateinit var state: TextView
     private lateinit var av: TextView
-    private lateinit var bottom: View
+    private lateinit var writer: View
     private lateinit var info: TextView
     private lateinit var input: EditText
 
@@ -178,11 +178,11 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
             typeface = Font.of(context, 400); maxLines = 5; filters = arrayOf(InputFilter.LengthFilter(4000)); background = round(0xFFEEF2FA.toInt(), context.dp(26).toFloat())
             pad(20, 10, 20, 10); minHeight = context.dp(52); id = R.id.campo
         }
-        bottom = context.row {
+        writer = context.row {
             gravity = Gravity.BOTTOM
             put(input, 0, weight = 1f); put(context.iconBtn(R.drawable.i_send, "Enviar", WHITE, INK, ::send), 52, 52, l = 8)
         }.pad(12, 10, 12, 12)
-        put(bottom)
+        put(writer)
     }
 
     private fun send() {
@@ -208,7 +208,7 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
                 name.text = c.name; av.text = initial(c.name)
                 val p = app.presence(c.onion); val waiting = ms.any { it.mine && !it.sent }
                 state.text = if (c.state == St.FRIEND) p else if (c.state == St.BLOCKED) "Bloqueado" else "Aún no sois contactos"
-                bottom.visibility = if (c.state == St.FRIEND) View.VISIBLE else View.GONE
+                writer.visibility = if (c.state == St.FRIEND) View.VISIBLE else View.GONE
                 val t = when (c.state) {
                     St.ASKING -> "Buscando el móvil de ${c.name}. Si lo tiene apagado, la petición le llegará cuando los dos estéis conectados."
                     St.WAITING -> "A ${c.name} le ha llegado tu petición. Cuando la acepte, podréis escribiros."

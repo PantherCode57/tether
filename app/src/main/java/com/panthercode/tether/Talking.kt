@@ -52,7 +52,7 @@ class Talking(a: Main) : Screen(a) {
         small = SurfaceViewRenderer(a).apply { init(Peer.egl.eglBaseContext, null); setZOrderMediaOverlay(true); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL) }
         made = true
         val all = { FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT) }
-        addView(big, all().apply { gravity = Gravity.CENTER; bottomMargin = a.dp(128) })
+        addView(big, all().apply { bottomMargin = a.dp(128) })
         who = a.col {
             gravity = Gravity.CENTER
             put(FrameLayout(context).apply {

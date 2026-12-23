@@ -200,15 +200,22 @@ class App : Application() {
 
     /** Suena como un teléfono, y con la pantalla apagada abre la llamada encima del bloqueo. */
     fun ringing(c: Contact, video: Boolean) {
+        val m = front
+        if (m != null) {   // con la app delante basta el tono: el aviso taparía la llamada
+            tune = try { RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))?.apply {
+                audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build(); if (Build.VERSION.SDK_INT >= 28) isLooping = true; play()
+            } } catch (e: Exception) { null }
+            m.ring(); return
+        }
         val b = builder("tel").setSmallIcon(R.drawable.ic_note).setColor(NAVY).setOngoing(true).setCategory(Notification.CATEGORY_CALL).setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentTitle(c.name).setContentText(if (video) "Videollamada entrante" else "Llamada entrante").setContentIntent(callIntent(false)).setFullScreenIntent(callIntent(false), true)
         if (Build.VERSION.SDK_INT >= 31) b.setStyle(Notification.CallStyle.forIncomingCall(Person.Builder().setName(c.name).setImportant(true).build(), key("rechazar"), callIntent(true)))
         else { b.addAction(Notification.Action.Builder(null, "Rechazar", key("rechazar")).build()); b.addAction(Notification.Action.Builder(null, "Contestar", callIntent(true)).build()) }
         @Suppress("DEPRECATION") if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MAX).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)).setVibrate(longArrayOf(0, 900, 900))
         try { getSystemService(NotificationManager::class.java).notify("tel", 9, b.build().apply { flags = flags or Notification.FLAG_INSISTENT }) } catch (e: Exception) { Log.w(TAG, "aviso de llamada", e) }
-        front?.ring()
     }
-    fun unring() = getSystemService(NotificationManager::class.java).cancel("tel", 9)
+    private var tune: android.media.Ringtone? = null
+    fun unring() { try { tune?.stop() } catch (e: Exception) { }; tune = null; getSystemService(NotificationManager::class.java).cancel("tel", 9) }
 
     fun unnote(id: String) = getSystemService(NotificationManager::class.java).cancel(id, 1)
 }

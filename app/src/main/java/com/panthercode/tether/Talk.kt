@@ -359,10 +359,11 @@ class Card(a: Main, private val onion: String) : Screen(a) {
             put(context.col {
                 setBackgroundColor(tone(onion)); gravity = Gravity.CENTER_HORIZONTAL
                 put(context.iconBtn(R.drawable.i_back, "Volver") { a.back() }, 48, 48, g = Gravity.START)
-                put(context.avatar(c.name, CARD, 112).apply { face(app, c.name, onion, CARD) }, 112, 112)
+                put(context.avatar(c.name, CARD, 96).apply { face(app, c.name, onion, CARD) }, 96, 96)
                 put(context.text(c.name, 28f, INK, 700).apply { gravity = Gravity.CENTER }, t = 16)
                 state = context.text("", 16f).apply { gravity = Gravity.CENTER }; put(state, t = 4)
-            }.pad(8, 8, 8, 28))
+            }.pad(8, 8, 8, 20))
+            put(android.widget.ScrollView(context).apply { addView(context.col {
             if (c.state == St.FRIEND) put(context.row {
                 fun quick(i: Int, t: String, f: () -> Unit) = context.col { gravity = Gravity.CENTER; background = press(round(SOFT, context.dp(20).toFloat()), context.dp(20).toFloat()); put(context.icon(i), 24, 24); put(context.text(t, 15f, INK, 500).apply { gravity = Gravity.CENTER }, t = 6); setOnClickListener { f() } }
                 put(quick(R.drawable.i_tel, "Llamar") { a.call(onion, false) }, 0, 74, 1f); put(quick(R.drawable.i_vid, "Vídeo") { a.call(onion, true) }, 0, 74, 1f, l = 10)
@@ -371,7 +372,8 @@ class Card(a: Main, private val onion: String) : Screen(a) {
                 line(R.drawable.i_bell, "Avisos", "Suena cuando te escribe", Switch(context, !c.muted, "Avisos de ${c.name}") { v -> app.db.contact(onion)?.let { app.db.save(it.copy(muted = !v)) } })
                 line(R.drawable.i_lock, if (c.inPerson) "Añadido con su código" else "Añadido por enlace",
                     if (c.inPerson) "Lo escaneaste de su pantalla" else "Asegúrate de que es quien dice ser", if (c.inPerson) context.icon(R.drawable.i_check, BLU) else View(context))
-            }.pad(0, 12, 0, 0), h = 0, weight = 1f)
+            }.pad(0, 12, 0, 8))
+            }) }, h = 0, weight = 1f)
             put(context.col {
                 if (c.state == St.BLOCKED) put(context.button("Desbloquear", Kind.SOFT) { app.db.save(c.copy(state = if (c.key.isEmpty()) St.EXPIRED else St.FRIEND)); a.back() })
                 else {

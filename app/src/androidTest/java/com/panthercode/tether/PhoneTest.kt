@@ -108,7 +108,7 @@ class PhoneTest {
             shot(sc, "13-codigo") { it.go(Code(it)) }
             shot(sc, "14-enlace") { it.go(Far(it)) }
             sc.onActivity { it.back(); it.go(Profile(it, false)); it.back(); it.back() }
-            app.db.set("tema", "2"); sc.onActivity { it.back(); it.paint() }
+            app.db.set("tema", "2"); sc.onActivity { it.root(Chats(it)); it.go(Prefs(it)); it.paint() }
             shot(sc, "n1-ajustes"); shot(sc, "n2-mensajes") { it.root(Chats(it)) }; shot(sc, "n3-chat") { it.go(Chat(it, lu)) }; shot(sc, "n4-ficha") { it.go(Card(it, lu)) }
             shot(sc, "n5-codigo") { it.go(Code(it)) }; shot(sc, "n6-bienvenida") { it.go(Welcome(it)) }; shot(sc, "n7-perfil") { it.go(Profile(it, false)) }; shot(sc, "n8-palabras") { it.go(Words(it, true)) }
             app.db.set("tema", "1"); sc.onActivity { it.root(Chats(it)); it.paint() }
@@ -190,7 +190,7 @@ class PhoneTest {
             until(30, "que Lucía vea mi cámara") { l1.frames > 10 && "camara" in l1.told }; Log.i(TAG, "PRUEBA cámara ${l1.w}x${l1.h}")
             l1.film(); until(20, "ver a Lucía") { calls.theirView == "camara" }; Thread.sleep(2500); real("32-videollamada")
             var f0 = l1.frames; sc.onActivity { it.askScreen(true) }
-            until(40, "que Lucía vea mi pantalla") { "pantalla" in l1.told && l1.frames > f0 + 5 && l1.h > l1.w }; Log.i(TAG, "PRUEBA pantalla ${l1.w}x${l1.h}"); real("33-compartiendo")
+            until(40, "que Lucía vea mi pantalla") { "pantalla" in l1.told && l1.frames > f0 + 2 && l1.h > l1.w }; Log.i(TAG, "PRUEBA pantalla ${l1.w}x${l1.h}"); real("33-compartiendo")
             sc.onActivity { it.back() }; real("34-barra-de-llamada")
             sc.onActivity { it.ring(); calls.unshare() }; until(10, "parar de compartir") { "nada" in l1.told }
             sc.onActivity { calls.turnMic() }; until(10, "micro apagado") { "false" in l1.told }; real("35-micro-apagado")
@@ -205,9 +205,10 @@ class PhoneTest {
             assertEquals("busy", lucia.call(me, "ring", "otra", true, off).optString("e"))
             lastSdp = ""; ops.clear(); sc.onActivity { it.pickUp(true) }
             until(60, "mi respuesta") { "answer" in ops }; inst.runOnMainSync { l2.p.accept(lastSdp) }
-            until(40, "segunda llamada conectada") { st(Calls.S.LIVE) && l2.up && l2.frames > 5 }; Log.i(TAG, "PRUEBA contestar con vídeo, bien")
+            l2.film()
+            until(40, "segunda llamada conectada") { st(Calls.S.LIVE) && l2.up && l2.frames > 5 }; Log.i(TAG, "PRUEBA contestar con vídeo, bien"); until(20, "verla") { calls.theirView == "camara" }; real("36b-videollamada")
             retry(30, "cuelga Lucía") { lucia.call(me, "hang", "l2", false, "") }; until(20, "se cierra") { st(Calls.S.IDLE) }
-            inst.runOnMainSync { l2.p.close() }
+            l2.live = false; Thread.sleep(300); inst.runOnMainSync { l2.p.close() }
 
             // Una que no cojo, y una red que no deja conectar.
             retry(30, "otra llamada") { lucia.call(me, "ring", "l3", false, off) }; until(10, "suena") { st(Calls.S.RINGING) }

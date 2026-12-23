@@ -65,7 +65,9 @@ class Main : Activity() {
 
     override fun onStart() { super.onStart(); front = true; app.front = this; app.calls.listeners.add(bar); app.screen = { top?.refresh(it) }; app.startLink(); app.kick(null); top?.show(); top?.refresh(null) }
     override fun onStop() {
-        front = false; app.front = null; app.calls.listeners.remove(bar); app.screen = null; top?.hide()
+        front = false; app.front = null
+        if (app.calls.s == Calls.S.RINGING) app.db.contact(app.calls.onion)?.let { app.unring(); if (!it.muted && app.on("avisos")) app.ringing(it, app.calls.video) }
+        app.calls.listeners.remove(bar); app.screen = null; top?.hide()
         if (!app.on("fondo") && !app.calls.busy) stopService(Intent(this, Link::class.java))
         super.onStop()
     }

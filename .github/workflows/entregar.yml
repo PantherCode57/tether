@@ -1,0 +1,20 @@
+name: Entregar
+# Deja los APK de una compilación en la rama "apk", para bajarlos sin descomprimir nada.
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: Número de la ejecución de Compilar, required: true }
+permissions:
+  contents: write
+  actions: read
+jobs:
+  entregar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}" }
+        run: |
+          gh run download "$RUN" -n Tether-apk -D /tmp/apk
+          git checkout --orphan apk && git rm -rfq . && cp /tmp/apk/*.apk .
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add *.apk && git commit -qm "APK de la ejecución $RUN" && git push -f origin apk

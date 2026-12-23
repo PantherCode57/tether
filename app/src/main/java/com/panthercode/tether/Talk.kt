@@ -199,7 +199,7 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
         if (onion != null && onion != this.onion) return
         app.io.execute {
             val c = app.db.contact(this.onion); val ms = app.db.messages(this.onion); if (app.openChat == this.onion) app.db.markRead(this.onion)
-            for (m in ms) if (m.kind == Msg.PHOTO && m.path !in ratio) ratio[m.path] = app.pics.size(m.path)
+            for (m in ms) if (m.kind == Msg.PHOTO && !ratio.containsKey(m.path)) ratio[m.path] = app.pics.size(m.path)
             val moving = ms.mapNotNull { app.going[it.id] }.toString() + app.node.isOld(this.onion)
             val l = ArrayList<Any>(ms.size + 8); var d = ""
             for (m in ms) { val x = day(m.at); if (x != d) { l.add(x); d = x }; l.add(m) }

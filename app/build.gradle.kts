@@ -1,11 +1,12 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
     namespace = "com.panthercode.tether"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }   // lo pide la librería de Tor
+    }
 
     defaultConfig {
         applicationId = "com.panthercode.tether"
@@ -50,8 +51,8 @@ android {
         resources.excludes += setOf("META-INF/**", "kotlin/**", "DebugProbesKt.bin")
     }
     sourceSets {
-        getByName("test").java.srcDir("src/compartido/java")
-        getByName("androidTest").java.srcDir("src/compartido/java")
+        getByName("test").kotlin.srcDir("src/compartido/java")
+        getByName("androidTest").kotlin.srcDir("src/compartido/java")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -60,8 +61,6 @@ android {
     buildFeatures { buildConfig = true }
     lint { abortOnError = false }
 }
-
-kotlin { jvmToolchain(17) }
 
 dependencies {
     implementation("info.guardianproject:tor-android:0.4.9.18.1")

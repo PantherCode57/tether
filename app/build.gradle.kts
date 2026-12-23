@@ -64,7 +64,6 @@ android {
 
 dependencies {
     implementation("info.guardianproject:tor-android:0.4.9.18.1")
-    implementation("info.guardianproject:jtorctl:0.4.5.7")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
 

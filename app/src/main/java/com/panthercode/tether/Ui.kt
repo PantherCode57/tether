@@ -89,6 +89,12 @@ fun Context.avatar(name: String, color: Int, size: Int) = text(initial(name), si
     setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, dp(size) * .42f)
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 }
+/** Pone la foto si la hay; si no, la inicial sobre su color. */
+fun TextView.face(app: App, name: String, onion: String, color: Int = tone(onion)) {
+    val b = app.pics.face(onion)
+    if (b != null) { text = ""; background = android.graphics.drawable.BitmapDrawable(resources, b) }
+    else { text = initial(name); background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) } }
+}
 fun initial(name: String): String = name.trim().let { if (it.isEmpty()) "?" else String(Character.toChars(it.codePointAt(0))).uppercase() }
 
 fun Context.field(hint: String, value: String = "") = EditText(this).apply {
@@ -117,6 +123,8 @@ class Switch(c: Context, var on: Boolean, label: String, val f: (Boolean) -> Uni
         @Suppress("DEPRECATION") i.isChecked = on
     }
 }
+
+fun bytes(n: Long): String = when { n < 1024 -> "$n B"; n < 1024 * 1024 -> "${n / 1024} KB"; else -> String.format(Locale("es", "ES"), "%.1f MB", n / 1048576.0) }
 
 private val es = Locale("es", "ES")
 fun hour(t: Long): String = SimpleDateFormat("HH:mm", es).format(Date(t))

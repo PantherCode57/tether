@@ -89,7 +89,7 @@ class Chats(a: Main) : Screen(a) {
         }.pad(20, 0, 20, 0)
         return Hold(full(v, 80)) { r ->
             r as Row
-            av.text = initial(r.c.name); (av.background as GradientDrawable).setColor(tone(r.c.onion)); name.text = r.c.name
+            av.face(app, r.c.name, r.c.onion); name.text = r.c.name
             time.text = r.last?.let { short(it.at) } ?: ""
             val m = r.last
             last.text = when {
@@ -148,9 +148,9 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
 
     private val adapter = object : RecyclerView.Adapter<Hold>() {
         override fun getItemCount() = items.size
-        override fun getItemViewType(p: Int) = when (val i = items[p]) { is Msg -> if (i.mine) 1 else 0; else -> 2 }
+        override fun getItemViewType(p: Int) = when (val i = items[p]) { is Msg -> i.kind * 10 + if (i.mine) 1 else 0; else -> 2 }
         override fun onBindViewHolder(h: Hold, p: Int) = h.bind(items[p])
-        override fun onCreateViewHolder(p: ViewGroup, t: Int) = if (t == 2) dayRow() else bubble(t == 1)
+        override fun onCreateViewHolder(p: ViewGroup, t: Int) = when (t) { 2 -> dayRow(); 0, 1 -> bubble(t == 1); 10, 11 -> photo(t == 11); else -> file(t == 21) }
     }
 
     override fun build(): View = a.col {
@@ -180,8 +180,8 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
         }
         writer = context.row {
             gravity = Gravity.BOTTOM
-            put(input, 0, weight = 1f); put(context.iconBtn(R.drawable.i_send, "Enviar", WHITE, INK, ::send), 52, 52, l = 8)
-        }.pad(12, 10, 12, 12)
+            put(context.iconBtn(R.drawable.i_clip, "Enviar foto o archivo", f = ::attach), 48, 52); put(input, 0, weight = 1f, l = 4); put(context.iconBtn(R.drawable.i_send, "Enviar", WHITE, INK, ::send), 52, 52, l = 8)
+        }.pad(8, 10, 12, 12)
         put(writer)
     }
 
@@ -199,13 +199,17 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
         if (onion != null && onion != this.onion) return
         app.io.execute {
             val c = app.db.contact(this.onion); val ms = app.db.messages(this.onion); if (app.openChat == this.onion) app.db.markRead(this.onion)
+            for (m in ms) if (m.kind == Msg.PHOTO && m.path !in ratio) ratio[m.path] = app.pics.size(m.path)
+            val moving = ms.mapNotNull { app.going[it.id] }.toString() + app.node.isOld(this.onion)
             val l = ArrayList<Any>(ms.size + 8); var d = ""
             for (m in ms) { val x = day(m.at); if (x != d) { l.add(x); d = x }; l.add(m) }
             app.ui.post {
                 if (c == null) { if (a.top === this) a.back(); return@post }
                 val grew = l.size != items.size
                 if (l != items) { items = l; adapter.notifyDataSetChanged(); if (grew && l.isNotEmpty()) list.scrollToPosition(l.size - 1) }
-                name.text = c.name; av.text = initial(c.name)
+                else if (moving != wasMoving) adapter.notifyDataSetChanged()
+                wasMoving = moving
+                name.text = c.name; av.face(app, c.name, c.onion)
                 val p = app.presence(c.onion); val waiting = ms.any { it.mine && !it.sent }
                 state.text = if (c.state == St.FRIEND) p else if (c.state == St.BLOCKED) "Bloqueado" else "Aún no sois contactos"
                 writer.visibility = if (c.state == St.FRIEND) View.VISIBLE else View.GONE
@@ -215,10 +219,82 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
                     St.ACCEPTING -> "Conectando con ${c.name}. La primera vez puede tardar un minuto."
                     St.EXPIRED -> "Esa invitación ya se usó o ha caducado. Pide a ${c.name} otra nueva."
                     St.BLOCKED -> "Has bloqueado a ${c.name}."
-                    else -> if (waiting && p == "Sin conexión ahora") "Tu mensaje está guardado aquí. Saldrá solo cuando ${c.name} vuelva a tener conexión, si tu móvil también está encendido." else ""
+                    else -> app.coming[c.onion] ?: if (app.node.isOld(c.onion) && ms.any { it.mine && !it.sent && it.kind != Msg.TEXT }) "${c.name} tiene que actualizar Tether para recibir fotos y archivos. Se enviarán solos cuando lo haga." else if (waiting && p == "Sin conexión ahora") "Tu mensaje está guardado aquí. Saldrá solo cuando ${c.name} vuelva a tener conexión, si tu móvil también está encendido." else ""
                 }
                 info.text = t; (info.parent as View).visibility = if (t.isEmpty()) View.GONE else View.VISIBLE
             }
+        }
+    }
+
+    private val ratio = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
+    private var wasMoving = ""
+
+    private fun attach() {
+        val d = android.app.Dialog(a)
+        fun pick(i: Int, t: String, f: () -> Unit) = a.row {
+            put(context.icon(i).apply { background = round(SKY, context.dp(24).toFloat()); pad(12, 12, 12, 12) }, 48, 48)
+            put(context.text(t, 18f, INK, 500), 0, weight = 1f, l = 16)
+            background = press(null, 0f); isClickable = true; setOnClickListener { d.dismiss(); f() }
+        }.pad(20, 0, 20, 0)
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        d.setContentView(a.col {
+            val r = context.dp(28).toFloat(); background = GradientDrawable().apply { setColor(WHITE); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+            put(pick(R.drawable.i_photo, "Fotos del móvil") { a.pickPhotos(onion) }, h = 68)
+            put(pick(R.drawable.i_cam, "Hacer una foto") { a.takePhoto(onion) }, h = 68)
+            put(pick(R.drawable.i_file, "Archivo") { a.pickFile(onion) }, h = 68)
+            put(context.text("Hasta 100 MB. Por Tor, los archivos grandes tardan.", 14f, MUT), l = 20, r = 20, t = 6)
+        }.pad(0, 14, 0, 22))
+        d.window?.run { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setLayout(MATCH_PARENT, WRAP_CONTENT); setGravity(Gravity.BOTTOM) }
+        d.show()
+    }
+
+    private fun menu(m: Msg): Boolean {
+        val pending = m.mine && !m.sent
+        val o = arrayListOf<Pair<String, () -> Unit>>("Guardar en el móvil" to { a.save(m) }, "Compartir" to { a.share(m) })
+        o.add((if (pending) "Cancelar el envío" else "Borrar de este móvil") to { if (app.going.containsKey(m.id)) app.stop.add(m.id); app.io.execute { app.db.removeMsg(m.onion, m.id); app.changed(m.onion) } })
+        AlertDialog.Builder(a).setItems(o.map { it.first }.toTypedArray()) { _, i -> o[i].second() }.show()
+        return true
+    }
+
+    private fun frame(mine: Boolean, b: View) = a.col { pad(0, 4, 0, 4); layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT); put(b, WRAP_CONTENT, g = if (mine) Gravity.END else Gravity.START) }
+    private fun shape(mine: Boolean) = GradientDrawable().apply {
+        val r = a.dp(20).toFloat(); val s = a.dp(6).toFloat(); setColor(if (mine) YEL else WHITE)
+        cornerRadii = if (mine) floatArrayOf(r, r, r, r, s, s, r, r) else floatArrayOf(r, r, r, r, r, r, s, s)
+    }
+    private fun foot(m: Msg) = (app.going[m.id]?.let { if (it >= 100) "Terminando…  " else "$it %  " } ?: "") + hour(m.at)
+    private fun mark(v: ImageView, m: Msg) { v.setImageResource(if (m.sent) R.drawable.i_check else R.drawable.i_clock); v.contentDescription = if (m.sent) "Entregado" else "En espera" }
+
+    private fun photo(mine: Boolean): Hold {
+        val img = ImageView(a).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = round(SKY, a.dp(15).toFloat()); clipToOutline = true; contentDescription = "Foto" }
+        val time = a.text("", 13f, MUT); val mk = a.icon(R.drawable.i_check)
+        val b = a.col {
+            background = shape(mine); put(img, 240, 180)
+            put(context.row { put(time, WRAP_CONTENT); if (mine) put(mk, 15, 15, l = 4) }, WRAP_CONTENT, t = 5, r = 9, g = Gravity.END)
+        }.pad(5, 5, 5, 7)
+        return Hold(frame(mine, b)) { m ->
+            m as Msg; time.text = foot(m); if (mine) mark(mk, m)
+            val (w, h) = ratio[m.path] ?: (4 to 3)
+            val dh = a.dp((240f * h / w).coerceIn(110f, 320f)); if (img.layoutParams.height != dh) { img.layoutParams.height = dh; img.requestLayout() }
+            val c = app.pics.cached(m.path); img.tag = m.path; img.setImageBitmap(c)
+            if (c == null) app.look.execute { val x = app.pics.thumb(m.path, a.dp(240)); app.ui.post { if (img.tag == m.path) img.setImageBitmap(x) } }
+            b.setOnClickListener { a.go(Look(a, m)) }; b.setOnLongClickListener { menu(m) }
+        }
+    }
+
+    private fun file(mine: Boolean): Hold {
+        val name = a.text("", 16f, INK, 500).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }; val size = a.text("", 14f, MUT)
+        val time = a.text("", 13f, MUT); val mk = a.icon(R.drawable.i_check)
+        val b = a.col {
+            background = shape(mine)
+            put(context.row {
+                put(context.icon(R.drawable.i_file).apply { background = round(if (mine) WHITE else SKY, context.dp(14).toFloat()); pad(11, 11, 11, 11) }, 46, 46)
+                put(context.col { put(name); put(size, t = 2) }, 0, weight = 1f, l = 12)
+            }, 226)
+            put(context.row { put(time, WRAP_CONTENT); if (mine) put(mk, 15, 15, l = 4) }, WRAP_CONTENT, t = 4, g = Gravity.END)
+        }.pad(12, 12, 12, 8)
+        return Hold(frame(mine, b)) { m ->
+            m as Msg; name.text = m.body; size.text = bytes(m.size); time.text = foot(m); if (mine) mark(mk, m)
+            b.setOnClickListener { a.openFile(m) }; b.setOnLongClickListener { menu(m) }
         }
     }
 
@@ -264,7 +340,7 @@ class Card(a: Main, private val onion: String) : Screen(a) {
             put(context.col {
                 setBackgroundColor(tone(onion)); gravity = Gravity.CENTER_HORIZONTAL
                 put(context.iconBtn(R.drawable.i_back, "Volver") { a.back() }, 48, 48, g = Gravity.START)
-                put(context.avatar(c.name, WHITE, 112), 112, 112)
+                put(context.avatar(c.name, WHITE, 112).apply { face(app, c.name, onion, WHITE) }, 112, 112)
                 put(context.text(c.name, 28f, INK, 700).apply { gravity = Gravity.CENTER }, t = 16)
                 state = context.text("", 16f).apply { gravity = Gravity.CENTER }; put(state, t = 4)
             }.pad(8, 8, 8, 28))
@@ -282,7 +358,7 @@ class Card(a: Main, private val onion: String) : Screen(a) {
                     }, h = 46, t = 4)
                 }
                 put(red("Borrar conversación y contacto") {
-                    sure("¿Borrar a ${c.name}?", "Se borran sus mensajes de este móvil y no se pueden recuperar.", "Borrar") { app.db.remove(onion); a.root(Chats(a)) }
+                    sure("¿Borrar a ${c.name}?", "Se borran sus mensajes de este móvil y no se pueden recuperar.", "Borrar") { app.db.remove(onion); app.pics.setFace(onion, null); a.root(Chats(a)) }
                 }, h = 46)
             }.pad(24, 8, 24, 12))
         }

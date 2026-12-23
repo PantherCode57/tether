@@ -5,9 +5,13 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.graphics.drawable.GradientDrawable
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 
 /** Barra con flecha de volver, contenido que se desliza si no cabe y botones abajo. */
 fun Screen.page(title: String, body: LinearLayout.() -> Unit, foot: LinearLayout.() -> Unit = {}): View = a.col {
@@ -40,21 +44,33 @@ class Welcome(a: Main) : Screen(a) {
 }
 
 class Profile(a: Main, private val first: Boolean) : Screen(a) {
+    private lateinit var av: TextView
+    private lateinit var less: View
+    private lateinit var name: EditText
+    override fun refresh(onion: String?) { av.face(app, name.text.toString(), ME, YEL); less.visibility = if (app.pics.face(ME) != null) View.VISIBLE else View.INVISIBLE }
     override fun build(): View {
-        val name = a.field("Tu nombre", app.db.get("name") ?: "").apply {
+        name = a.field("Tu nombre", app.db.get("name") ?: "").apply {
             isSingleLine = true; filters = arrayOf(InputFilter.LengthFilter(40)); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             typeface = Font.of(a, 400); id = R.id.campo
         }
         return page("", {
             heading("¿Cómo te llamas?", "Solo lo verá la gente que añadas. Puedes cambiarlo cuando quieras.")
-            val av = context.avatar(name.text.toString(), YEL, 132)
-            put(av, 132, 132, t = 28, g = Gravity.CENTER_HORIZONTAL)
+            av = context.avatar("", YEL, 132)
+            put(FrameLayout(context).apply {
+                addView(av, FrameLayout.LayoutParams(context.dp(132), context.dp(132), Gravity.CENTER))
+                addView(context.icon(R.drawable.i_cam, WHITE).apply {
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(INK); setStroke(context.dp(4), WHITE) }; pad(14, 14, 14, 14)
+                }, FrameLayout.LayoutParams(context.dp(52), context.dp(52), Gravity.BOTTOM or Gravity.END))
+                contentDescription = "Poner una foto"; setOnClickListener { a.pickFace() }
+            }, 144, 136, t = 24, g = Gravity.CENTER_HORIZONTAL)
+            less = context.text("Quitar foto", 15f, INK, 500).apply { gravity = Gravity.CENTER; background = press(null, context.dp(22).toFloat()); setOnClickListener { app.pics.setMine(null) } }
+            put(less, 140, 44, t = 4, g = Gravity.CENTER_HORIZONTAL)
             name.addTextChangedListener(object : android.text.TextWatcher {
-                override fun afterTextChanged(s: android.text.Editable) { av.text = initial(s.toString()) }
+                override fun afterTextChanged(s: android.text.Editable) { av.face(app, s.toString(), ME, YEL) }
                 override fun beforeTextChanged(s: CharSequence?, x: Int, y: Int, z: Int) {}
                 override fun onTextChanged(s: CharSequence?, x: Int, y: Int, z: Int) {}
             })
-            put(context.text("Tu nombre", 15f, INK, 500), t = 28, l = 24, r = 24)
+            put(context.text("Tu nombre", 15f, INK, 500), t = 12, l = 24, r = 24)
             put(name, t = 8, l = 24, r = 24)
         }, {
             put(context.button(if (first) "Continuar" else "Guardar") {

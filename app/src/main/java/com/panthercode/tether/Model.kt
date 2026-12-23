@@ -19,6 +19,7 @@ data class Contact(
     val token: String = "",
     val muted: Boolean = false,
     val inPerson: Boolean = false,
+    val sentFace: String = "", // qué foto mía tiene ya (su huella)
 )
 
 data class Request(val onion: String, val name: String, val theirs: String, val at: Long)
@@ -31,7 +32,13 @@ data class Msg(
     val at: Long,
     val sent: Boolean,
     val read: Boolean,
-)
+    val kind: Int = TEXT,
+    val size: Long = 0,
+    val hash: String = "",
+    val path: String = "",    // dónde está en este móvil
+) {
+    companion object { const val TEXT = 0; const val PHOTO = 1; const val FILE = 2 }
+}
 
 interface Store {
     fun get(k: String): String?
@@ -50,4 +57,6 @@ interface Store {
     fun addMsg(m: Msg): Boolean
     fun pending(onion: String): List<Msg>
     fun markSent(onion: String, id: String)
+    fun hasMsg(onion: String, id: String): Boolean
+    fun removeMsg(onion: String, id: String)
 }

@@ -9,10 +9,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.provider.MediaStore
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.webkit.MimeTypeMap
 import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
 
 abstract class Screen(val a: Main) {
     val app get() = a.app
@@ -97,6 +101,69 @@ class Main : Activity() {
     fun withCamera(f: (Boolean) -> Unit) {
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) f(true)
         else { camera = f; requestPermissions(arrayOf(Manifest.permission.CAMERA), 2) }
+    }
+
+    // --- Elegir, guardar y abrir -------------------------------------------------------------
+    // Lo que se está esperando se apunta en disco: en móviles con poca memoria, Android puede
+    // cerrar la app mientras la cámara está abierta.
+
+    private fun wait(what: String, i: Intent) {
+        app.db.set("espera", what)
+        try { @Suppress("DEPRECATION") startActivityForResult(i, 9) } catch (e: Exception) { app.db.set("espera", ""); say("Este móvil no tiene ninguna app para hacer eso") }
+    }
+    private fun choose(type: String, many: Boolean) = Intent(Intent.ACTION_GET_CONTENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many)
+    private val shot get() = File(File(cacheDir, "camara").apply { mkdirs() }, "foto.jpg")
+
+    fun pickFace() = wait("cara|", choose("image/*", false))
+    fun pickPhotos(onion: String) = wait("fotos|$onion", choose("image/*", true))
+    fun pickFile(onion: String) = wait("archivo|$onion", choose("*/*", true))
+    fun takePhoto(onion: String) = withCamera {
+        if (!it) { say("Sin permiso de cámara no se puede hacer la foto"); return@withCamera }
+        shot.delete()
+        val u = uri(shot, "foto.jpg")
+        wait("camara|$onion", Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .apply { clipData = android.content.ClipData.newRawUri("", u) })
+    }
+
+    fun uri(f: File, name: String): Uri = FileProvider.getUriForFile(this, "$packageName.archivos", f, name)
+    private fun nameOf(m: Msg) = if (m.kind == Msg.PHOTO) "Tether ${java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.ROOT).format(java.util.Date(m.at))}.jpg" else m.body
+    private fun mime(n: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extOf(n).lowercase()) ?: "application/octet-stream"
+
+    fun save(m: Msg) { val n = nameOf(m); wait("guardar|${m.onion}|${m.id}", Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime(n)).putExtra(Intent.EXTRA_TITLE, n)) }
+    fun share(m: Msg) {
+        val n = nameOf(m); val u = uri(File(m.path), n)
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime(n)).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri("", u) }, "Compartir"))
+    }
+    fun openFile(m: Msg) {
+        val n = nameOf(m)
+        // Una app no se instala desde aquí: que la guarde y decida la persona.
+        if (extOf(n).lowercase() == "apk") { save(m); return }
+        try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri(File(m.path), n), mime(n)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+        catch (e: Exception) { say("No tienes ninguna app que abra este archivo. Puedes guardarlo en el móvil.") }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(req: Int, res: Int, d: Intent?) {
+        if (req != 9) return
+        val w = (app.db.get("espera") ?: "").split('|'); app.db.set("espera", "")
+        if (res != RESULT_OK || w.size < 2) return
+        val us = d?.clipData?.let { c -> List(c.itemCount) { c.getItemAt(it).uri } } ?: listOfNotNull(d?.data)
+        val onion = w[1]
+        fun work(bad: String, f: () -> Unit) = app.disk.execute {
+            try { f() } catch (e: Throwable) { android.util.Log.w(TAG, "archivo", e); app.ui.post { say(if (e is Pics.TooBig) "Es demasiado grande: el máximo son 100 MB" else bad) } }
+        }
+        when (w[0]) {
+            "cara" -> us.firstOrNull()?.let { u -> work("No se puede usar esa foto") { app.pics.setMine(u) } }
+            "fotos" -> us.take(20).forEach { u -> work("No se puede leer esa foto") { app.sendFile(onion, Msg.PHOTO, "", app.pics.shrink(u)) } }
+            "camara" -> work("No ha salido la foto") { app.sendFile(onion, Msg.PHOTO, "", app.pics.shrink(Uri.fromFile(shot))); shot.delete() }
+            "archivo" -> us.take(20).forEach { u -> work("No se puede leer ese archivo") { val (f, n) = app.pics.take(u); app.sendFile(onion, Msg.FILE, n, f) } }
+            "guardar" -> us.firstOrNull()?.let { u -> work("No se ha podido guardar") {
+                val m = app.db.msg(onion, w[2])!!
+                contentResolver.openOutputStream(u)!!.use { o -> File(m.path).inputStream().use { it.copyTo(o) } }
+                app.ui.post { say("Guardado") }
+            } }
+        }
+        if (w[0] in listOf("fotos", "camara", "archivo") && top !is Chat && app.db.contact(onion) != null) { root(Chats(this)); go(Chat(this, onion)) }
     }
 
     fun askAlerts() {

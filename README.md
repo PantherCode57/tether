@@ -8,6 +8,7 @@ Mensajes directos de móvil a móvil, sin servidor propio. Android nativo, en Ko
 - La dirección sale de 12 palabras (BIP39 en español) que sirven para recuperarla.
 - Los contactos se añaden con un código QR o con un enlace de un solo uso que caduca a las 24 horas.
 - Tor cifra de punta a punta y asegura quién *contesta*, pero no quién *llama*. Por eso, al hacerse contactos, cada móvil manda a la dirección del otro la mitad de una clave, y con ella se firma cada mensaje. Está explicado en `Node.kt`.
+- Las fotos y los archivos (hasta 100 MB) van por su propia conexión, con su huella firmada, y si se corta siguen por donde iban. Las fotos se reducen y pierden los datos ocultos, como el lugar.
 - Si el otro está apagado, el mensaje espera en tu móvil y se reintenta solo.
 
 ## Instalar
@@ -29,14 +30,15 @@ En **Actions → Compilar → Tether-apk** está el APK de cada compilación:
 | `App.kt` | reintentos, presencia y avisos |
 | `Seed.kt` | las 12 palabras y la clave de la dirección |
 | `Db.kt` | base de datos |
-| `Start.kt`, `Talk.kt`, `Add.kt` | pantallas |
+| `Pics.kt` | reducir fotos y fotos de perfil |
+| `Start.kt`, `Talk.kt`, `Add.kt`, `Look.kt` | pantallas |
 
 `./gradlew testDebugUnitTest` prueba el protocolo. Lanzar **Compilar** a mano con la casilla `movil` lo prueba todo en un Android 10 virtual, con dos personas hablando por la red Tor de verdad.
 
 ## Lo que falta
 
 - Llamadas, videollamadas y compartir pantalla (WebRTC, conexión directa).
-- Fotos y archivos, foto de perfil, bloqueo con huella.
+- Bloqueo con huella.
 - La base de datos no va cifrada aparte: se fía del cifrado del propio Android.
-- `app/pruebas.keystore` es una clave de pruebas y está a la vista. **Hay que cambiarla antes de publicar la app o de hacer público el repo.**
+- `app/pruebas.keystore` es una clave de pruebas y está a la vista. **Cualquiera puede firmar con ella: hay que cambiarla por una privada antes de repartir la app.**
 - Nadie externo ha revisado la seguridad. No la uses para nada delicado.

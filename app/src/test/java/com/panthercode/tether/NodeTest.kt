@@ -15,14 +15,30 @@ class NodeTest {
         override fun request(r: Request) {}
         override fun friend(c: Contact) {}
         override fun seen(onion: String) {}
+        override fun face(onion: String, jpeg: ByteArray?) { faces[onion] = jpeg }
+        override fun myFace() = mine
     }
+    val faces = HashMap<String, ByteArray?>(); var mine: ByteArray? = null; var cutAt = -1L; var wire = 0L
     fun addr(c: Char) = c.toString().repeat(56)
     fun node(c: Char, name: String) = Node(Mem().apply { set("name", name) }, { addr(c) }, { to, j ->
         if (to in down) throw IOException("apagado")
         val r = net[to]!!.receive(JSONObject(j.toString()))
         if (loseReply) { loseReply = false; throw IOException("se cortó") }
         r
-    }, silent).also { net[addr(c)] = it }
+    }, silent, { to -> pipe(to) }, java.nio.file.Files.createTempDirectory("t").toFile()).also { net[addr(c)] = it }
+
+    /** Una conexión de verdad por dentro del ordenador, que se puede cortar a medias. */
+    fun pipe(to: String): Pipe {
+        if (to in down) throw IOException("apagado")
+        val ss = java.net.ServerSocket(0); val c = java.net.Socket("127.0.0.1", ss.localPort); val s = ss.accept(); ss.close()
+        kotlin.concurrent.thread { try { s.use { net[to]!!.serve(java.io.DataInputStream(it.getInputStream()), java.io.DataOutputStream(it.getOutputStream())) } } catch (e: IOException) { } }
+        val raw = object : java.io.FilterOutputStream(c.getOutputStream()) {
+            override fun write(b: ByteArray, o: Int, l: Int) { if (cutAt >= 0 && wire + l > cutAt) { cutAt = -1; c.shutdownOutput(); throw IOException("se cortó") }; wire += l; out.write(b, o, l) }
+        }
+        return object : Pipe { override val input = java.io.DataInputStream(c.getInputStream()); override val output = java.io.DataOutputStream(raw); override fun close() = c.close() }
+    }
+    fun tmp(n: Int) = File.createTempFile("x", ".bin").apply { writeBytes(ByteArray(n) { (it * 31 % 251).toByte() }) }
+    fun put(from: Node, to: Char, f: File, name: String, kind: Int = Msg.FILE, hash: String = f.inputStream().use(::hashOf)) = from.writeFile(addr(to), kind, name, f, hash)
 
     val a = node('a', "Ana"); val b = node('b', "Beto")
     fun pair() { b.add(a.invite(false)); b.deliver(addr('a')); a.accept(addr('b')); a.deliver(addr('b')) }
@@ -116,5 +132,54 @@ class NodeTest {
 
     @Test fun `el enlace se lee aunque venga con texto`() {
         val i = a.invite(false); assertEquals(i, Invite.parse("Añádeme: ${i.link()} , venga")); assertNull(Invite.parse("https://hola"))
+    }
+
+    @Test fun `un archivo llega igual`() {
+        pair(); val f = tmp(300_000); put(a, 'b', f, "../../factura enero.PDF"); var last = 0L
+        a.deliverFiles(addr('b')) { _, n -> last = n }
+        val m = (b.store as Mem).ms.single(); assertEquals("factura enero.PDF", m.body); assertEquals(300_000L, last)
+        assertArrayEquals(f.readBytes(), File(m.path).readBytes()); assertEquals(b.dir, File(m.path).parentFile)
+        assertTrue(a.store.pending(addr('b')).isEmpty())
+    }
+
+    @Test fun `si se corta sigue por donde iba`() {
+        pair(); val f = tmp(2_000_000); put(a, 'b', f, "video.mp4"); cutAt = 1_500_000
+        assertThrows(IOException::class.java) { a.deliverFiles(addr('b')) { _, _ -> } }
+        assertTrue((b.store as Mem).ms.isEmpty()); Thread.sleep(400); wire = 0
+        a.deliverFiles(addr('b')) { _, _ -> }
+        assertTrue("reenvió $wire", wire < 1_000_000); assertArrayEquals(f.readBytes(), File((b.store as Mem).ms.single().path).readBytes())
+    }
+
+    @Test fun `un archivo estropeado no entra`() {
+        pair(); put(a, 'b', tmp(5000), "x.zip", hash = "ab".repeat(32))
+        assertThrows(IOException::class.java) { a.deliverFiles(addr('b')) { _, _ -> } }
+        assertTrue((b.store as Mem).ms.isEmpty()); assertEquals(0, b.dir!!.list()!!.size)
+    }
+
+    @Test fun `un desconocido no puede mandar archivos`() {
+        val c = node('c', "Caro"); c.store.save(Contact(addr('a'), "Ana", St.FRIEND, "11".repeat(32))); put(c, 'a', tmp(50), "virus.exe")
+        assertThrows(IOException::class.java) { c.deliverFiles(addr('a')) { _, _ -> } }; assertEquals(0, a.dir!!.list()!!.size)
+    }
+
+    @Test fun `los mensajes no esperan a los archivos`() {
+        pair(); put(a, 'b', tmp(10), "a.txt"); a.write(addr('b'), "hola"); a.deliver(addr('b'))
+        assertEquals("hola", (b.store as Mem).ms.single().body); assertTrue(a.hasFiles(a.store.contact(addr('b'))!!)); assertFalse(a.hasWork(a.store.contact(addr('b'))!!))
+    }
+
+    @Test fun `la foto de perfil llega y se quita`() {
+        pair(); mine = ByteArray(39_999) { it.toByte() }; a.store.set("face", "h1"); assertTrue(a.hasWork(a.store.contact(addr('b'))!!))
+        a.deliver(addr('b')); assertArrayEquals(mine, faces[addr('a')]); assertFalse(a.hasWork(a.store.contact(addr('b'))!!))
+        a.store.set("face", ""); a.deliver(addr('b')); assertNull(faces[addr('a')]); assertFalse(a.hasWork(a.store.contact(addr('b'))!!))
+    }
+
+    @Test fun `con una version antigua los mensajes siguen saliendo`() {
+        pair(); val viejo = Node(a.store, a.me, { to, j -> if (j.getString("t") == "face") JSONObject().put("ok", false).put("e", "bad") else a.send(to, j) }, silent)
+        a.store.set("face", "h"); viejo.write(addr('b'), "hola"); viejo.deliver(addr('b'))
+        assertEquals("hola", (b.store as Mem).ms.single().body); assertFalse(viejo.hasWork(a.store.contact(addr('b'))!!)); assertTrue(viejo.isOld(addr('b')))
+    }
+
+    @Test fun `base64 y nombres`() {
+        for (n in 0..50) { val x = randomBytes(n); assertArrayEquals(x, B64.decode(B64.encode(x))) }
+        assertEquals("passwd", cleanFile("../../etc/passwd")); assertEquals("archivo", cleanFile("..")); assertEquals("fotoexe.jpg", cleanFile("foto\u202eexe.jpg")); assertTrue(cleanFile("a".repeat(300) + ".pdf").endsWith("a.pdf"))
     }
 }

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.*
 import android.util.Log
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -21,6 +22,9 @@ class App : Application() {
     /** Todo lo que toca la base de datos desde las pantallas va aquí, para no parar el dibujado. */
     val io = Executors.newSingleThreadExecutor()
     private val net = Executors.newFixedThreadPool(4)
+    private val post = Executors.newFixedThreadPool(2)       // envío de fotos y archivos
+    val look = Executors.newFixedThreadPool(2)              // abrir miniaturas
+    val disk = Executors.newSingleThreadExecutor()          // copiar y reducir
     private val clock = Executors.newSingleThreadScheduledExecutor()
 
     @Volatile var tor: Tor.State = Tor.State.OFF
@@ -30,6 +34,20 @@ class App : Application() {
     var screen: ((String?) -> Unit)? = null
     /** Conversación a la vista: de esa no hace falta avisar. */
     @Volatile var openChat: String? = null
+
+    /** id del mensaje -> tanto por ciento que va. */
+    val going = ConcurrentHashMap<String, Int>()
+    /** contacto -> lo que nos está llegando, en palabras. */
+    val coming = ConcurrentHashMap<String, String>()
+    val stop: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    @Volatile private var drawn = 0L
+    private fun redraw(onion: String) { val t = SystemClock.elapsedRealtime(); if (t - drawn > 600) { drawn = t; changed(onion) } }
+
+    private val wake by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tether:red").apply { setReferenceCounted(false) } }
+    fun awake(ms: Long) = wake.acquire(ms)
+
+    val files by lazy { File(filesDir, "archivos").apply { mkdirs() } }
+    val pics by lazy { Pics(this) }
 
     val seen = ConcurrentHashMap<String, Long>()
     val missed = ConcurrentHashMap<String, Long>()
@@ -46,7 +64,14 @@ class App : Application() {
                 this@App.seen[onion] = System.currentTimeMillis(); missed.remove(onion)
                 kick(onion)   // si está ahí, es buen momento para mandarle lo pendiente
             }
-        })
+            override fun face(onion: String, jpeg: ByteArray?) = pics.setFace(onion, jpeg)
+            override fun myFace() = pics.faceFile(ME).takeIf { it.exists() }?.readBytes()
+            override fun arriving(onion: String, id: String, name: String, done: Long, size: Long) {
+                if (done < 0) { coming.remove(onion); return }
+                awake(60_000); coming[onion] = "Recibiendo $name… ${done * 100 / size} %"; redraw(onion)
+            }
+        }, { Tor.open(it) }, files)
+        disk.execute { files.listFiles()?.forEach { if (it.name.startsWith("llega-") && it.lastModified() < System.currentTimeMillis() - 3 * 86_400_000L) it.delete() } }
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).run {
             createNotificationChannel(NotificationChannel("msg", "Mensajes", NotificationManager.IMPORTANCE_HIGH))
             createNotificationChannel(NotificationChannel("bg", "Conexión", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
@@ -77,7 +102,7 @@ class App : Application() {
 
     /** Intenta ya la entrega (a uno, o a todos), sin esperar al siguiente turno. */
     fun kick(onion: String?) {
-        if (onion == null) tries.clear() else tries.remove(onion)
+        if (onion == null) tries.clear() else { tries.remove(onion); tries.remove("$onion#") }
         clock.execute { runCatching { tick() } }
     }
 
@@ -85,6 +110,7 @@ class App : Application() {
         if (tor != Tor.State.READY) return
         val now = SystemClock.elapsedRealtime()
         for (c in db.contacts()) {
+            sendFiles(c, now)
             if (!node.hasWork(c) || (tries[c.onion]?.at ?: 0) > now || !busy.add(c.onion)) continue
             net.execute {
                 try { node.deliver(c.onion); tries.remove(c.onion) }
@@ -95,6 +121,30 @@ class App : Application() {
                 } finally { busy.remove(c.onion) }
             }
         }
+    }
+
+    private fun sendFiles(c: Contact, now: Long) {
+        val lane = c.onion + "#"
+        if (!node.hasFiles(c) || (tries[lane]?.at ?: 0) > now || !busy.add(lane)) return
+        post.execute {
+            try {
+                node.deliverFiles(c.onion) { m, n ->
+                    if (stop.remove(m.id)) throw java.io.IOException("cancelado")
+                    awake(60_000); going[m.id] = (n * 100 / m.size).toInt(); redraw(c.onion)
+                    if (n == m.size) changed(c.onion)
+                }
+                tries.remove(lane)
+            } catch (e: Exception) {
+                Log.i(TAG, "archivo: ${e.message}")
+                val n = tries[lane]?.fails ?: 0
+                tries[lane] = Try(n + 1, SystemClock.elapsedRealtime() + waits[minOf(n, waits.size - 1)] * 1000)
+            } finally { going.clear2(c.onion); busy.remove(lane); changed(c.onion) }
+        }
+    }
+    private fun ConcurrentHashMap<String, Int>.clear2(onion: String) { db.messages(onion).forEach { remove(it.id) } }
+
+    fun sendFile(onion: String, kind: Int, name: String, f: File) {
+        node.writeFile(onion, kind, name, f, f.inputStream().use(::hashOf)); kick(onion)
     }
 
     fun ping(onion: String) = net.execute {

@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       run: { description: Número de la ejecución de Compilar, required: true }
+      que: { description: "Tether-apk o movil", default: Tether-apk }
+      rama: { description: Rama de destino, default: apk }
 permissions:
   contents: write
   actions: read
@@ -12,9 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}" }
+      - env: { GH_TOKEN: "${{ github.token }}", RUN: "${{ inputs.run }}", QUE: "${{ inputs.que }}", RAMA: "${{ inputs.rama }}" }
         run: |
-          gh run download "$RUN" -n Tether-apk -D /tmp/apk
-          git checkout --orphan apk && git rm -rfq . && cp /tmp/apk/*.apk .
+          gh run download "$RUN" -n "$QUE" -D /tmp/apk
+          git checkout --orphan entrega && git rm -rfq . && cp -r /tmp/apk/. .
           git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
-          git add *.apk && git commit -qm "APK de la ejecución $RUN" && git push -f origin apk
+          git add -A && git commit -qm "Ejecución $RUN" && git push -f origin "entrega:refs/heads/$RAMA"

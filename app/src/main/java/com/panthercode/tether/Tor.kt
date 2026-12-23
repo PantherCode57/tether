@@ -8,7 +8,6 @@ import android.content.ServiceConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.IBinder
-import android.os.PowerManager
 import android.util.Base64
 import android.util.Log
 import net.freehaven.tor.control.RawEventListener
@@ -34,9 +33,12 @@ object Tor {
     @Volatile var control: net.freehaven.tor.control.TorControlConnection? = null
 
     /** Manda una trama a una dirección .onion y espera la respuesta. */
-    fun send(onion: String, j: JSONObject): JSONObject {
+    fun send(onion: String, j: JSONObject): JSONObject = open(onion, 45_000).use { it.ask(j) }
+
+    fun open(onion: String, wait: Int = 180_000): Pipe {
         if (socks <= 0) throw IOException("Tor aún no está")
-        Socket().use { s ->
+        val s = Socket()
+        try {
             s.soTimeout = 90_000
             s.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), socks), 5_000)
             val o = DataOutputStream(s.getOutputStream().buffered()); val i = DataInputStream(s.getInputStream().buffered())
@@ -48,14 +50,13 @@ object Tor {
             if (err != 0) throw IOException("no se llega a la dirección ($err)")
             val skip = when (i.readUnsignedByte()) { 1 -> 4; 4 -> 16; 3 -> i.readUnsignedByte(); else -> throw IOException("SOCKS") } + 2
             i.readFully(ByteArray(skip))
-            s.soTimeout = 45_000
-            Wire.write(o, j)
-            return Wire.read(i)
-        }
+            s.soTimeout = wait
+            return object : Pipe { override val input = i; override val output = o; override fun close() = s.close() }
+        } catch (e: IOException) { runCatching { s.close() }; throw e }
     }
 
     /** Atiende las visitas que Tor nos pasa. Solo escucha dentro del propio móvil. */
-    class Server(private val handle: (JSONObject) -> JSONObject) {
+    class Server(private val handle: (DataInputStream, DataOutputStream) -> Unit) {
         private val ss = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         val port get() = ss.localPort
         private val pool = ThreadPoolExecutor(0, 12, 20, TimeUnit.SECONDS, SynchronousQueue()) { r, _ -> closeOf(r) }
@@ -69,9 +70,8 @@ object Tor {
         private fun talk(s: Socket) {
             try {
                 s.use {
-                    it.soTimeout = 30_000
-                    val r = handle(Wire.read(DataInputStream(it.getInputStream().buffered())))
-                    Wire.write(DataOutputStream(it.getOutputStream().buffered()), r)
+                    it.soTimeout = 60_000
+                    handle(DataInputStream(it.getInputStream().buffered()), DataOutputStream(it.getOutputStream().buffered()))
                 }
             } catch (e: IOException) { }
         }
@@ -123,8 +123,7 @@ class Link : Service() {
         }
         if (!alive) return
         val c = t.torControlConnection
-        val wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tether:visita")
-        val srv = Tor.Server { j -> wake.acquire(20_000); app.node.receive(j) }
+        val srv = Tor.Server { i, o -> app.awake(20_000); app.node.serve(i, o) }
         server = srv
         Tor.socks = t.socksPort
 

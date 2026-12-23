@@ -124,8 +124,8 @@ class Prefs(a: Main) : Screen(a) {
         val n = app.db.get("name") ?: ""
         put(context.row {
             background = press(round(YEL, context.dp(24).toFloat()), context.dp(24).toFloat())
-            put(context.avatar(n, WHITE, 60), 60, 60)
-            put(context.col { put(context.text(n, 20f, INK, 700).oneLine()); put(context.text("Cambiar nombre", 15f), t = 2) }, 0, weight = 1f, l = 14)
+            put(context.avatar(n, WHITE, 60).apply { face(app, n, ME, WHITE) }, 60, 60)
+            put(context.col { put(context.text(n, 20f, INK, 700).oneLine()); put(context.text("Cambiar nombre o foto", 15f), t = 2) }, 0, weight = 1f, l = 14)
             put(context.icon(R.drawable.i_next), 22, 22)
             setOnClickListener { view = null; a.go(Profile(a, false)) }
         }.pad(16, 16, 16, 16), l = 16, r = 16, b = 12)

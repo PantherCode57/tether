@@ -12,8 +12,8 @@ android {
         applicationId = "com.panthercode.tether"
         minSdk = 24          // lo mínimo que admite la librería de Tor
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -65,6 +65,7 @@ android {
 dependencies {
     implementation("info.guardianproject:tor-android:0.4.9.18.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("androidx.core:core:1.13.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
 
     testImplementation("junit:junit:4.13.2")

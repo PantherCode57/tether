@@ -1,0 +1,55 @@
+INSTRUMENTATION_STATUS: class=com.panthercode.tether.PhoneTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=
+com.panthercode.tether.PhoneTest:
+INSTRUMENTATION_STATUS: test=a_pantallas
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.panthercode.tether.PhoneTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=a_pantallas
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=com.panthercode.tether.PhoneTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=b_dos_personas_por_tor
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.panthercode.tether.PhoneTest
+INSTRUMENTATION_STATUS: current=2
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=2
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Tiempo agotado: Tor listo
+	at org.junit.Assert.fail(Assert.java:89)
+	at com.panthercode.tether.PhoneTest.until(PhoneTest.kt:27)
+	at com.panthercode.tether.PhoneTest.b_dos_personas_por_tor(PhoneTest.kt:125)
+
+INSTRUMENTATION_STATUS: stream=
+Error in b_dos_personas_por_tor(com.panthercode.tether.PhoneTest):
+java.lang.AssertionError: Tiempo agotado: Tor listo
+	at org.junit.Assert.fail(Assert.java:89)
+	at com.panthercode.tether.PhoneTest.until(PhoneTest.kt:27)
+	at com.panthercode.tether.PhoneTest.b_dos_personas_por_tor(PhoneTest.kt:125)
+
+INSTRUMENTATION_STATUS: test=b_dos_personas_por_tor
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 273.495
+There was 1 failure:
+1) b_dos_personas_por_tor(com.panthercode.tether.PhoneTest)
+java.lang.AssertionError: Tiempo agotado: Tor listo
+	at org.junit.Assert.fail(Assert.java:89)
+	at com.panthercode.tether.PhoneTest.until(PhoneTest.kt:27)
+	at com.panthercode.tether.PhoneTest.b_dos_personas_por_tor(PhoneTest.kt:125)
+
+FAILURES!!!
+Tests run: 2,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

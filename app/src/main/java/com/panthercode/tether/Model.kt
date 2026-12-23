@@ -37,7 +37,7 @@ data class Msg(
     val hash: String = "",
     val path: String = "",    // dónde está en este móvil
 ) {
-    companion object { const val TEXT = 0; const val PHOTO = 1; const val FILE = 2 }
+    companion object { const val TEXT = 0; const val PHOTO = 1; const val FILE = 2; const val CALL = 3 }
 }
 
 interface Store {

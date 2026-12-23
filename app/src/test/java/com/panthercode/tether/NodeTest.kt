@@ -182,4 +182,9 @@ class NodeTest {
         for (n in 0..50) { val x = randomBytes(n); assertArrayEquals(x, B64.decode(B64.encode(x))) }
         assertEquals("passwd", cleanFile("../../etc/passwd")); assertEquals("archivo", cleanFile("..")); assertEquals("fotoexe.jpg", cleanFile("foto\u202eexe.jpg")); assertTrue(cleanFile("a".repeat(300) + ".pdf").endsWith("a.pdf"))
     }
+
+    @Test fun `los recados de llamada van firmados`() {
+        pair(); assertEquals("bad", a.call(addr('b'), "ring", "1", true, "x").getString("e"))   // esta prueba no atiende llamadas, pero la firma vale
+        a.store.save(a.store.contact(addr('b'))!!.copy(key = "22".repeat(32))); assertEquals("who", a.call(addr('b'), "ring", "1", true, "x").getString("e"))
+    }
 }

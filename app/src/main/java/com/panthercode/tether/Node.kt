@@ -93,6 +93,8 @@ class Node(
         fun face(onion: String, jpeg: ByteArray?) {}
         /** Mi foto de perfil, ya reducida. */
         fun myFace(): ByteArray? = null
+        /** Recado de una llamada. Devuelve el motivo si no se puede atender. */
+        fun call(c: Contact, op: String, id: String, video: Boolean, sdp: String): String? = "bad"
         fun arriving(onion: String, id: String, name: String, done: Long, size: Long) {}
     }
 
@@ -286,6 +288,13 @@ class Node(
         else throw IOException("no ha aceptado la foto")
     }
 
+    /** Recados para organizar una llamada: ring, answer, no, hang. La voz y la imagen no pasan por aquí. */
+    fun call(onion: String, op: String, id: String, video: Boolean, sdp: String): JSONObject {
+        val c = store.contact(onion) ?: throw IOException("no es un contacto")
+        return send(onion, JSONObject().put("t", "call").put("from", me()).put("op", op).put("id", id).put("video", video).put("sdp", sdp)
+            .put("mac", mac(c.key, "call", me(), onion, op, id, video.toString(), sdp)))
+    }
+
     /** ¿Está ahí ahora mismo? */
     fun ping(onion: String): Boolean {
         val c = store.contact(onion) ?: return false
@@ -304,6 +313,11 @@ class Node(
                 val c = store.contact(from); val data = j.getString("data")
                 if (c == null || !checks(c, j, "face", from, me(), j.getString("at"), data)) no("who")
                 else { on.face(from, if (data.isEmpty()) null else B64.decode(data)); on.changed(from); ok() }
+            }
+            "call" -> {
+                val c = store.contact(from); val op = j.getString("op"); val id = j.getString("id"); val v = j.getBoolean("video"); val sdp = j.getString("sdp")
+                if (c == null || !checks(c, j, "call", from, me(), op, id, v.toString(), sdp)) no("who")
+                else { on.seen(from); on.call(c, op, id.take(64), v, sdp)?.let(::no) ?: ok() }
             }
             "ping" -> {
                 val c = store.contact(from)

@@ -4,7 +4,8 @@ import android.app.*
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.*
 import android.util.Log
 import java.io.File
@@ -49,6 +50,11 @@ class App : Application() {
     val files by lazy { File(filesDir, "archivos").apply { mkdirs() } }
     val pics by lazy { Pics(this) }
 
+    val weak by lazy { getSystemService(ActivityManager::class.java).isLowRamDevice }
+    val calls by lazy { Calls(this) }
+    /** La app está a la vista. */
+    @Volatile var front: Main? = null
+
     val seen = ConcurrentHashMap<String, Long>()
     val missed = ConcurrentHashMap<String, Long>()
 
@@ -66,6 +72,7 @@ class App : Application() {
             }
             override fun face(onion: String, jpeg: ByteArray?) = pics.setFace(onion, jpeg)
             override fun myFace() = pics.faceFile(ME).takeIf { it.exists() }?.readBytes()
+            override fun call(c: Contact, op: String, id: String, video: Boolean, sdp: String) = calls.arrived(c, op, id, video, sdp)
             override fun arriving(onion: String, id: String, name: String, done: Long, size: Long) {
                 if (done < 0) { coming.remove(onion); return }
                 awake(60_000); coming[onion] = "Recibiendo $name… ${done * 100 / size} %"; redraw(onion)
@@ -74,6 +81,10 @@ class App : Application() {
         disk.execute { files.listFiles()?.forEach { if (it.name.startsWith("llega-") && it.lastModified() < System.currentTimeMillis() - 3 * 86_400_000L) it.delete() } }
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).run {
             createNotificationChannel(NotificationChannel("msg", "Mensajes", NotificationManager.IMPORTANCE_HIGH))
+            createNotificationChannel(NotificationChannel("tel", "Llamadas", NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
+                enableVibration(true); vibrationPattern = longArrayOf(0, 900, 900); lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            })
             createNotificationChannel(NotificationChannel("bg", "Conexión", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
         }
         clock.scheduleWithFixedDelay({ runCatching { tick() } }, 5, 10, TimeUnit.SECONDS)
@@ -174,12 +185,30 @@ class App : Application() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun note(id: String, title: String, text: String, chat: String?) {
-        val b = builder("msg").setSmallIcon(R.drawable.ic_note).setColor(INK).setContentTitle(title).setContentText(text)
+        val b = builder("msg").setSmallIcon(R.drawable.ic_note).setColor(NAVY).setContentTitle(title).setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(openIntent(chat))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
         @Suppress("DEPRECATION") if (Build.VERSION.SDK_INT < 26) b.setDefaults(Notification.DEFAULT_ALL).setPriority(Notification.PRIORITY_HIGH)
         getSystemService(NotificationManager::class.java).notify(id, 1, b.build())
     }
+
+    fun missedCall(c: Contact, what: String) { if (on("avisos")) note(c.onion, c.name, what, c.onion) }
+
+    fun key(action: String): PendingIntent = PendingIntent.getBroadcast(this, 0, Intent(this, Keys::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+    fun callIntent(answer: Boolean): PendingIntent = PendingIntent.getActivity(this, if (answer) 21 else 20,
+        Intent(this, Main::class.java).setAction(if (answer) "contestar" else "llamada").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** Suena como un teléfono, y con la pantalla apagada abre la llamada encima del bloqueo. */
+    fun ringing(c: Contact, video: Boolean) {
+        val b = builder("tel").setSmallIcon(R.drawable.ic_note).setColor(NAVY).setOngoing(true).setCategory(Notification.CATEGORY_CALL).setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentTitle(c.name).setContentText(if (video) "Videollamada entrante" else "Llamada entrante").setContentIntent(callIntent(false)).setFullScreenIntent(callIntent(false), true)
+        if (Build.VERSION.SDK_INT >= 31) b.setStyle(Notification.CallStyle.forIncomingCall(Person.Builder().setName(c.name).setImportant(true).build(), key("rechazar"), callIntent(true)))
+        else { b.addAction(Notification.Action.Builder(null, "Rechazar", key("rechazar")).build()); b.addAction(Notification.Action.Builder(null, "Contestar", callIntent(true)).build()) }
+        @Suppress("DEPRECATION") if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MAX).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)).setVibrate(longArrayOf(0, 900, 900))
+        try { getSystemService(NotificationManager::class.java).notify("tel", 9, b.build().apply { flags = flags or Notification.FLAG_INSISTENT }) } catch (e: Exception) { Log.w(TAG, "aviso de llamada", e) }
+        front?.ring()
+    }
+    fun unring() = getSystemService(NotificationManager::class.java).cancel("tel", 9)
 
     fun unnote(id: String) = getSystemService(NotificationManager::class.java).cancel(id, 1)
 }

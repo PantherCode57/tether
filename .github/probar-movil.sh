@@ -3,12 +3,14 @@
 P=com.panthercode.tether
 mkdir -p salida
 adb logcat -c
-adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk
+adb install -r -g app/build/outputs/apk/prueba/app-x86_64-prueba.apk
+adb shell cmd appops set $P PROJECT_MEDIA allow
 adb install -r "$(find app/build/outputs/apk/androidTest -name '*.apk' | head -1)"
 adb shell am instrument -w -r $P.test/androidx.test.runner.AndroidJUnitRunner | tee salida/pruebas.txt
 adb pull /sdcard/Android/data/$P/files/fotos salida/ || true
 adb logcat -d > salida/registro.txt
-grep -E 'PRUEBA|tether *:' salida/registro.txt | tail -60
+grep -E -A25 "FATAL EXCEPTION|Fatal signal" salida/registro.txt | head -60
+grep -E 'PRUEBA|tether *:' salida/registro.txt | tail -90
 
 echo "== La versión final, la que se instala de verdad"
 adb uninstall $P.test; adb uninstall $P; adb logcat -c

@@ -102,7 +102,7 @@ class Link : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForeground(7, app.builder("bg").setSmallIcon(R.drawable.ic_note).setColor(INK)
+        startForeground(7, app.builder("bg").setSmallIcon(R.drawable.ic_note).setColor(NAVY)
             .setContentTitle("Tether está conectado").setContentText("Así te llegan los mensajes").setOngoing(true)
             .setContentIntent(app.openIntent(null)).build())
         app.tor = Tor.State.STARTING

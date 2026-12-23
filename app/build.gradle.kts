@@ -12,8 +12,8 @@ android {
         applicationId = "com.panthercode.tether"
         minSdk = 24          // lo mínimo que admite la librería de Tor
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -35,7 +35,17 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        create("prueba") {
+            initWith(getByName("release"))
+            isShrinkResources = false
+            proguardFile("proguard-prueba.pro")
+            testProguardFile("proguard-test.pro")
+            matchingFallbacks += "release"
+        }
     }
+
+    // Las pruebas se hacen sobre una copia comprimida igual que la final.
+    testBuildType = "prueba"
 
     // Un APK por tipo de procesador: cada móvil descarga solo su copia de Tor.
     splits {
@@ -64,6 +74,7 @@ android {
 
 dependencies {
     implementation("info.guardianproject:tor-android:0.4.9.18.1")
+    implementation("io.getstream:stream-webrtc-android:1.3.10")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")

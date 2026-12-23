@@ -23,7 +23,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
       - name: Pruebas y APK
-        run: ./gradlew --console=plain testDebugUnitTest assembleRelease
+        run: ./gradlew --console=plain testPruebaUnitTest assembleRelease
       - name: Preparar los APK
         run: |
           mkdir apk && cd app/build/outputs/apk/release
@@ -47,7 +47,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - uses: actions/download-artifact@v4
         with: { name: Tether-apk, path: apk }
-      - run: ./gradlew --console=plain assembleDebug assembleDebugAndroidTest
+      - run: ./gradlew --console=plain assemblePrueba assemblePruebaAndroidTest
       - name: Permitir KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -58,6 +58,7 @@ jobs:
           arch: x86_64
           ram-size: 2048M
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: bash .github/probar-movil.sh
       - uses: actions/upload-artifact@v4
         if: always()

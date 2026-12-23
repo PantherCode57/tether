@@ -36,7 +36,7 @@ class Chats(a: Main) : Screen(a) {
     }
 
     override fun build(): View = FrameLayout(a).apply {
-        setBackgroundColor(WHITE)
+        setBackgroundColor(BG)
         addView(a.col {
             put(context.row {
                 put(context.col {
@@ -49,7 +49,7 @@ class Chats(a: Main) : Screen(a) {
             put(list, h = 0, weight = 1f)
             empty = context.col {
                 gravity = Gravity.CENTER
-                put(ImageView(context).apply { setImageResource(R.drawable.vacio) }, WRAP_CONTENT)
+                put(ImageView(context).apply { setImageResource(if (dark) R.drawable.vacio_n else R.drawable.vacio) }, WRAP_CONTENT)
                 put(context.text("Añade a tu primera persona", 24f, INK, 700).apply { gravity = Gravity.CENTER }, t = 20)
                 put(context.text("Si está contigo, escanea su código. Si está lejos, mándale un enlace.", 16f, MUT).apply { gravity = Gravity.CENTER }, t = 10)
                 put(context.button("Añadir a alguien") { a.go(Code(a)) }, t = 32)
@@ -78,7 +78,7 @@ class Chats(a: Main) : Screen(a) {
     private fun chatRow(): Hold {
         val av = a.avatar("", SKY, 52); val name = a.text("", 18f, INK, 600).oneLine(); val time = a.text("", 14f, MUT); val last = a.text("", 16f, MUT).oneLine()
         val wait = a.icon(R.drawable.i_clock, MUT)
-        val n = a.text("", 14f, WHITE, 600).apply { gravity = Gravity.CENTER; background = round(BLU, a.dp(12).toFloat()); minWidth = a.dp(24); pad(7, 0, 7, 0) }
+        val n = a.text("", 14f, WHITE, 600).apply { gravity = Gravity.CENTER; background = round(BLUE, a.dp(12).toFloat()); minWidth = a.dp(24); pad(7, 0, 7, 0) }
         val v = a.row {
             background = press(null, 0f)
             put(av, 52, 52)
@@ -98,6 +98,7 @@ class Chats(a: Main) : Screen(a) {
                 r.c.state == St.WAITING -> "Esperando a que acepte"
                 r.c.state == St.ACCEPTING -> "Conectando por primera vez…"
                 m == null -> "Ya podéis escribiros"
+                m.kind == Msg.CALL -> m.body
                 m.mine -> "Tú: " + m.body.replace('\n', ' ')
                 else -> m.body.replace('\n', ' ')
             }
@@ -122,7 +123,7 @@ class Chats(a: Main) : Screen(a) {
 
 class Ask(a: Main, private val r: Request) : Screen(a) {
     override fun build(): View = a.col {
-        setBackgroundColor(WHITE); app.unnote("r" + r.onion)
+        setBackgroundColor(BG); app.unnote("r" + r.onion)
         put(context.col {
             gravity = Gravity.CENTER
             put(context.avatar(r.name, tone(r.onion), 120), 120, 120)
@@ -145,16 +146,20 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
     private lateinit var writer: View
     private lateinit var info: TextView
     private lateinit var input: EditText
+    private lateinit var tel: View
+    private lateinit var vid: View
+    private var draft = ""
+    override fun gone() { if (::input.isInitialized) draft = input.text.toString() }
 
     private val adapter = object : RecyclerView.Adapter<Hold>() {
         override fun getItemCount() = items.size
         override fun getItemViewType(p: Int) = when (val i = items[p]) { is Msg -> i.kind * 10 + if (i.mine) 1 else 0; else -> 2 }
         override fun onBindViewHolder(h: Hold, p: Int) = h.bind(items[p])
-        override fun onCreateViewHolder(p: ViewGroup, t: Int) = when (t) { 2 -> dayRow(); 0, 1 -> bubble(t == 1); 10, 11 -> photo(t == 11); else -> file(t == 21) }
+        override fun onCreateViewHolder(p: ViewGroup, t: Int) = when (t) { 2 -> dayRow(); 0, 1 -> bubble(t == 1); 10, 11 -> photo(t == 11); 30, 31 -> callRow(); else -> file(t == 21) }
     }
 
     override fun build(): View = a.col {
-        setBackgroundColor(WHITE)
+        setBackgroundColor(BG)
         av = context.avatar("", tone(onion), 44); name = context.text("", 18f, INK, 600).oneLine(); state = context.text("", 14f, MUT).oneLine()
         put(context.row {
             put(context.iconBtn(R.drawable.i_back, "Volver a mensajes") { a.back() }, 48, 48)
@@ -162,25 +167,27 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
                 background = press(null, context.dp(16).toFloat())
                 put(av, 44, 44); put(context.col { put(name); put(state, t = 2) }, 0, weight = 1f, l = 12)
                 setOnClickListener { a.go(Card(a, onion)) }
-            }.pad(4, 0, 8, 0), 0, 56, 1f)
-        }.pad(4, 0, 8, 0), h = 68)
+            }.pad(4, 0, 4, 0), 0, 56, 1f)
+            tel = context.iconBtn(R.drawable.i_tel, "Llamar") { a.call(onion, false) }; put(tel, 46, 48)
+            vid = context.iconBtn(R.drawable.i_vid, "Videollamada") { a.call(onion, true) }; put(vid, 46, 48)
+        }.pad(4, 0, 4, 0), h = 68)
         list = RecyclerView(context).apply {
             setBackgroundColor(SKY); layoutManager = LinearLayoutManager(context).apply { stackFromEnd = true }
             adapter = this@Chat.adapter; itemAnimator = null; clipToPadding = false; pad(14, 12, 14, 12)
             addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t < ob - ot && items.isNotEmpty()) post { scrollToPosition(items.size - 1) } }
         }
         put(list, h = 0, weight = 1f)
-        info = context.text("", 15f, WHITE).apply { background = round(INK, context.dp(18).toFloat()); pad(16, 14, 16, 14) }
+        info = context.text("", 15f, WHITE).apply { background = round(BOX, context.dp(18).toFloat()); pad(16, 14, 16, 14) }
         put(FrameLayout(context).apply { setBackgroundColor(SKY); pad(14, 0, 14, 12); addView(info) })
         input = EditText(context).apply {
-            hint = "Mensaje"; setHintTextColor(0xFF5B657C.toInt()); textSize = 17f; setTextColor(INK); typeface = Font.of(context, 400)
+            hint = "Mensaje"; setText(draft); setHintTextColor(MUT); textSize = 17f; setTextColor(INK); typeface = Font.of(context, 400)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
-            typeface = Font.of(context, 400); maxLines = 5; filters = arrayOf(InputFilter.LengthFilter(4000)); background = round(0xFFEEF2FA.toInt(), context.dp(26).toFloat())
+            typeface = Font.of(context, 400); maxLines = 5; filters = arrayOf(InputFilter.LengthFilter(4000)); background = round(FIELD, context.dp(26).toFloat())
             pad(20, 10, 20, 10); minHeight = context.dp(52); id = R.id.campo
         }
         writer = context.row {
             gravity = Gravity.BOTTOM
-            put(context.iconBtn(R.drawable.i_clip, "Enviar foto o archivo", f = ::attach), 48, 52); put(input, 0, weight = 1f, l = 4); put(context.iconBtn(R.drawable.i_send, "Enviar", WHITE, INK, ::send), 52, 52, l = 8)
+            put(context.iconBtn(R.drawable.i_clip, "Enviar foto o archivo", f = ::attach), 48, 52); put(input, 0, weight = 1f, l = 4); put(context.iconBtn(R.drawable.i_send, "Enviar", ONBTN, BTN, ::send), 52, 52, l = 8)
         }.pad(8, 10, 12, 12)
         put(writer)
     }
@@ -212,6 +219,7 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
                 name.text = c.name; av.face(app, c.name, c.onion)
                 val p = app.presence(c.onion); val waiting = ms.any { it.mine && !it.sent }
                 state.text = if (c.state == St.FRIEND) p else if (c.state == St.BLOCKED) "Bloqueado" else "Aún no sois contactos"
+                tel.visibility = if (c.state == St.FRIEND) View.VISIBLE else View.GONE; vid.visibility = tel.visibility
                 writer.visibility = if (c.state == St.FRIEND) View.VISIBLE else View.GONE
                 val t = when (c.state) {
                     St.ASKING -> "Buscando el móvil de ${c.name}. Si lo tiene apagado, la petición le llegará cuando los dos estéis conectados."
@@ -232,14 +240,14 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
     private fun attach() {
         val d = android.app.Dialog(a)
         fun pick(i: Int, t: String, f: () -> Unit) = a.row {
-            put(context.icon(i).apply { background = round(SKY, context.dp(24).toFloat()); pad(12, 12, 12, 12) }, 48, 48)
+            put(context.icon(i).apply { background = round(SOFT, context.dp(24).toFloat()); pad(12, 12, 12, 12) }, 48, 48)
             put(context.text(t, 18f, INK, 500), 0, weight = 1f, l = 16)
             background = press(null, 0f); isClickable = true; setOnClickListener { d.dismiss(); f() }
         }.pad(20, 0, 20, 0)
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         d.setContentView(a.col {
-            val r = context.dp(28).toFloat(); background = GradientDrawable().apply { setColor(WHITE); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-            put(pick(R.drawable.i_photo, "Fotos del móvil") { a.pickPhotos(onion) }, h = 68)
+            val r = context.dp(28).toFloat(); background = GradientDrawable().apply { setColor(BG); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+            put(pick(R.drawable.i_photo, "Elegir de la galería") { a.pickPhotos(onion) }, h = 68)
             put(pick(R.drawable.i_cam, "Hacer una foto") { a.takePhoto(onion) }, h = 68)
             put(pick(R.drawable.i_file, "Archivo") { a.pickFile(onion) }, h = 68)
             put(context.text("Hasta 100 MB. Por Tor, los archivos grandes tardan.", 14f, MUT), l = 20, r = 20, t = 6)
@@ -252,13 +260,13 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
         val pending = m.mine && !m.sent
         val o = arrayListOf<Pair<String, () -> Unit>>("Guardar en el móvil" to { a.save(m) }, "Compartir" to { a.share(m) })
         o.add((if (pending) "Cancelar el envío" else "Borrar de este móvil") to { if (app.going.containsKey(m.id)) app.stop.add(m.id); app.io.execute { app.db.removeMsg(m.onion, m.id); app.changed(m.onion) } })
-        AlertDialog.Builder(a).setItems(o.map { it.first }.toTypedArray()) { _, i -> o[i].second() }.show()
+        a.dialog().setItems(o.map { it.first }.toTypedArray()) { _, i -> o[i].second() }.show()
         return true
     }
 
     private fun frame(mine: Boolean, b: View) = a.col { pad(0, 4, 0, 4); layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT); put(b, WRAP_CONTENT, g = if (mine) Gravity.END else Gravity.START) }
     private fun shape(mine: Boolean) = GradientDrawable().apply {
-        val r = a.dp(20).toFloat(); val s = a.dp(6).toFloat(); setColor(if (mine) YEL else WHITE)
+        val r = a.dp(20).toFloat(); val s = a.dp(6).toFloat(); setColor(if (mine) YEL else CARD)
         cornerRadii = if (mine) floatArrayOf(r, r, r, r, s, s, r, r) else floatArrayOf(r, r, r, r, r, r, s, s)
     }
     private fun foot(m: Msg) = (app.going[m.id]?.let { if (it >= 100) "Terminando…  " else "$it %  " } ?: "") + hour(m.at)
@@ -287,7 +295,7 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
         val b = a.col {
             background = shape(mine)
             put(context.row {
-                put(context.icon(R.drawable.i_file).apply { background = round(if (mine) WHITE else SKY, context.dp(14).toFloat()); pad(11, 11, 11, 11) }, 46, 46)
+                put(context.icon(R.drawable.i_file).apply { background = round(if (mine) BG else SOFT, context.dp(14).toFloat()); pad(11, 11, 11, 11) }, 46, 46)
                 put(context.col { put(name); put(size, t = 2) }, 0, weight = 1f, l = 12)
             }, 226)
             put(context.row { put(time, WRAP_CONTENT); if (mine) put(mk, 15, 15, l = 4) }, WRAP_CONTENT, t = 4, g = Gravity.END)
@@ -295,6 +303,17 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
         return Hold(frame(mine, b)) { m ->
             m as Msg; name.text = if (m.body.length > 36) m.body.take(23) + "…" + m.body.takeLast(12) else m.body; size.text = bytes(m.size); time.text = foot(m); if (mine) mark(mk, m)
             b.setOnClickListener { a.openFile(m) }; b.setOnLongClickListener { menu(m) }
+        }
+    }
+
+    private fun callRow(): Hold {
+        val i = a.icon(R.drawable.i_tel); val t = a.text("", 15f, INK, 500)
+        val v = a.row { background = press(round(SOFT, a.dp(18).toFloat()), a.dp(18).toFloat()); put(i, 18, 18); put(t, WRAP_CONTENT, l = 9) }.pad(14, 8, 16, 8)
+        val box = a.col { pad(0, 5, 0, 5); layoutParams = RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT); put(v, WRAP_CONTENT, g = Gravity.CENTER_HORIZONTAL) }
+        return Hold(box) { m ->
+            m as Msg; val bad = m.body.endsWith("perdida"); val film = m.body.startsWith("Video")
+            t.text = "${m.body} · ${hour(m.at)}"; t.setTextColor(if (bad) RED else INK); i.setColorFilter(if (bad) RED else INK); i.setImageResource(if (film) R.drawable.i_vid else R.drawable.i_tel)
+            v.setOnClickListener { a.call(onion, film) }
         }
     }
 
@@ -307,7 +326,7 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
         val body = a.text("", 17f).apply { maxWidth = a.dp(236) }; val time = a.text("", 13f, MUT); val mark = a.icon(R.drawable.i_check)
         val b = a.col {
             val r = a.dp(20).toFloat(); val s = a.dp(6).toFloat()
-            background = GradientDrawable().apply { setColor(if (mine) YEL else WHITE); cornerRadii = if (mine) floatArrayOf(r, r, r, r, s, s, r, r) else floatArrayOf(r, r, r, r, r, r, s, s) }
+            background = GradientDrawable().apply { setColor(if (mine) YEL else CARD); cornerRadii = if (mine) floatArrayOf(r, r, r, r, s, s, r, r) else floatArrayOf(r, r, r, r, r, r, s, s) }
             put(body, WRAP_CONTENT)
             put(context.row { put(time, WRAP_CONTENT); if (mine) put(mark, 15, 15, l = 4) }, WRAP_CONTENT, t = 4, g = Gravity.END)
         }.pad(14, 10, 14, 8)
@@ -331,19 +350,23 @@ fun LinearLayout.line(i: Int, t: String, d: String, end: View? = null, f: (() ->
 }.pad(20, 10, 20, 10))
 
 class Card(a: Main, private val onion: String) : Screen(a) {
-    override val bar = tone(onion)
+    override val bar get() = tone(onion)
     private lateinit var state: TextView
     override fun build(): View {
         val c = app.db.contact(onion) ?: return View(a)
         return a.col {
-            setBackgroundColor(WHITE)
+            setBackgroundColor(BG)
             put(context.col {
                 setBackgroundColor(tone(onion)); gravity = Gravity.CENTER_HORIZONTAL
                 put(context.iconBtn(R.drawable.i_back, "Volver") { a.back() }, 48, 48, g = Gravity.START)
-                put(context.avatar(c.name, WHITE, 112).apply { face(app, c.name, onion, WHITE) }, 112, 112)
+                put(context.avatar(c.name, CARD, 112).apply { face(app, c.name, onion, CARD) }, 112, 112)
                 put(context.text(c.name, 28f, INK, 700).apply { gravity = Gravity.CENTER }, t = 16)
                 state = context.text("", 16f).apply { gravity = Gravity.CENTER }; put(state, t = 4)
             }.pad(8, 8, 8, 28))
+            if (c.state == St.FRIEND) put(context.row {
+                fun quick(i: Int, t: String, f: () -> Unit) = context.col { gravity = Gravity.CENTER; background = press(round(SOFT, context.dp(20).toFloat()), context.dp(20).toFloat()); put(context.icon(i), 24, 24); put(context.text(t, 15f, INK, 500).apply { gravity = Gravity.CENTER }, t = 6); setOnClickListener { f() } }
+                put(quick(R.drawable.i_tel, "Llamar") { a.call(onion, false) }, 0, 74, 1f); put(quick(R.drawable.i_vid, "Vídeo") { a.call(onion, true) }, 0, 74, 1f, l = 10)
+            }.pad(20, 16, 20, 0))
             put(context.col {
                 line(R.drawable.i_bell, "Avisos", "Suena cuando te escribe", Switch(context, !c.muted, "Avisos de ${c.name}") { v -> app.db.contact(onion)?.let { app.db.save(it.copy(muted = !v)) } })
                 line(R.drawable.i_lock, if (c.inPerson) "Añadido con su código" else "Añadido por enlace",
@@ -364,6 +387,6 @@ class Card(a: Main, private val onion: String) : Screen(a) {
         }
     }
     private fun red(t: String, f: () -> Unit) = a.text(t, 16f, RED, 500).apply { gravity = Gravity.CENTER; background = press(null, a.dp(23).toFloat()); setOnClickListener { f() } }
-    private fun sure(t: String, d: String, ok: String, f: () -> Unit) { AlertDialog.Builder(a).setTitle(t).setMessage(d).setPositiveButton(ok) { _, _ -> f() }.setNegativeButton("Cancelar", null).show() }
+    private fun sure(t: String, d: String, ok: String, f: () -> Unit) { a.dialog().setTitle(t).setMessage(d).setPositiveButton(ok) { _, _ -> f() }.setNegativeButton("Cancelar", null).show() }
     override fun refresh(onion: String?) { if (::state.isInitialized) state.text = app.presence(this.onion) }
 }

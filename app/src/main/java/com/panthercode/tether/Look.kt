@@ -12,10 +12,10 @@ import android.widget.ImageView
 
 /** Una foto a pantalla completa. */
 class Look(a: Main, private val m: Msg) : Screen(a) {
-    override val bar = INK
+    override val bar get() = NAVY
     override val lightText = true
     override fun build(): View = a.col {
-        setBackgroundColor(INK)
+        setBackgroundColor(NAVY)
         put(context.row {
             put(context.iconBtn(R.drawable.i_back, "Volver", WHITE) { a.back() }, 48, 48)
             put(context.text("${day(m.at)}, ${hour(m.at)}", 16f, WHITE), 0, weight = 1f, l = 4)

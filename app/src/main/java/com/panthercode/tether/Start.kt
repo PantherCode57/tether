@@ -15,7 +15,7 @@ import android.widget.TextView
 
 /** Barra con flecha de volver, contenido que se desliza si no cabe y botones abajo. */
 fun Screen.page(title: String, body: LinearLayout.() -> Unit, foot: LinearLayout.() -> Unit = {}): View = a.col {
-    setBackgroundColor(WHITE)
+    setBackgroundColor(BG)
     put(context.row {
         put(context.iconBtn(R.drawable.i_back, "Volver") { a.back() }, 48, 48)
         put(context.text(title, 20f, INK, 600), WRAP_CONTENT, l = 4)
@@ -29,12 +29,12 @@ fun LinearLayout.heading(t: String, p: String) {
 }
 
 class Welcome(a: Main) : Screen(a) {
-    override val bar = YEL
+    override val bar get() = if (dark) SOFT else GOLD
     override fun build() = a.col {
-        setBackgroundColor(YEL)
-        put(ImageView(context).apply { setImageResource(R.drawable.hero); scaleType = ImageView.ScaleType.CENTER_CROP }, h = 0, weight = 1f)
+        setBackgroundColor(bar)
+        put(ImageView(context).apply { setImageResource(if (dark) R.drawable.hero_n else R.drawable.hero); scaleType = ImageView.ScaleType.CENTER_CROP }, h = 0, weight = 1f)
         put(context.col {
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(WHITE); val r = context.dp(28).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(BG); val r = context.dp(28).toFloat(); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
             put(context.text("De tu móvil al suyo", 32f, INK, 700).apply { letterSpacing = -.02f })
             put(context.text("Los mensajes van directos y cifrados. Sin número de teléfono, sin correo y sin contraseñas.", 16f, MUT), t = 12)
             put(context.button("Empezar") { a.go(Profile(a, true)) }, t = 28)
@@ -58,8 +58,8 @@ class Profile(a: Main, private val first: Boolean) : Screen(a) {
             av = context.avatar("", YEL, 132)
             put(FrameLayout(context).apply {
                 addView(av, FrameLayout.LayoutParams(context.dp(132), context.dp(132), Gravity.CENTER))
-                addView(context.icon(R.drawable.i_cam, WHITE).apply {
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(INK); setStroke(context.dp(4), WHITE) }; pad(14, 14, 14, 14)
+                addView(context.icon(R.drawable.i_cam, ONBTN).apply {
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(BTN); setStroke(context.dp(4), BG) }; pad(14, 14, 14, 14)
                 }, FrameLayout.LayoutParams(context.dp(52), context.dp(52), Gravity.BOTTOM or Gravity.END))
                 contentDescription = "Poner una foto"; setOnClickListener { a.pickFace() }
             }, 144, 136, t = 24, g = Gravity.CENTER_HORIZONTAL)
@@ -96,7 +96,7 @@ class Words(a: Main, private val first: Boolean) : Screen(a) {
                 put(context.row {
                     pair.forEachIndexed { k, (i, w) ->
                         put(context.row {
-                            background = round(WHITE, context.dp(12).toFloat())
+                            background = round(CARD, context.dp(12).toFloat())
                             put(context.text("${i + 1}", 14f, MUT), 24)
                             put(context.text(w, 17f, INK, 500).oneLine(), 0, weight = 1f)
                         }.pad(12, 0, 8, 0), 0, 44, 1f, l = if (k == 1) 8 else 0)
@@ -112,7 +112,7 @@ class Permits(a: Main) : Screen(a) {
         heading("Para que te lleguen los mensajes", "Necesitamos que des permiso a dos cosas.")
         fun item(i: Int, t: String, d: String) = put(context.row {
             gravity = Gravity.TOP
-            put(context.icon(i).apply { background = round(SKY, context.dp(16).toFloat()); pad(13, 13, 13, 13) }, 52, 52)
+            put(context.icon(i).apply { background = round(SOFT, context.dp(16).toFloat()); pad(13, 13, 13, 13) }, 52, 52)
             put(context.col { put(context.text(t, 18f, INK, 600)); put(context.text(d, 16f, MUT), t = 4) }, 0, weight = 1f, l = 16)
         }, l = 24, r = 24, t = 28)
         item(R.drawable.i_bell, "Avisos", "Para que el móvil suene cuando alguien te escriba.")

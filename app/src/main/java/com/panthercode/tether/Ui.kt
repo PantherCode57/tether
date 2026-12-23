@@ -23,13 +23,29 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-const val INK = 0xFF17213B.toInt()
-const val YEL = 0xFFFFD84D.toInt()
-const val BLU = 0xFF2F4FD0.toInt()
-const val SKY = 0xFFDFE9FF.toInt()
-const val MUT = 0xFF4A546B.toInt()
-const val RED = 0xFFB3261E.toInt()
+/** Modo noche. Cada color se pide por su papel, y aquí se decide cuál toca. */
+@Volatile var dark = false
+private fun c(day: Long, night: Long) = (if (dark) night else day).toInt()
+
+// Fijos, de día y de noche.
+const val NAVY = 0xFF17213B.toInt()
+const val GOLD = 0xFFFFD84D.toInt()
+const val BLUE = 0xFF2F4FD0.toInt()
 const val WHITE = Color.WHITE
+
+val BG get() = c(0xFFFFFFFF, 0xFF0F141E)      // la página
+val CARD get() = c(0xFFFFFFFF, 0xFF28334A)    // globos recibidos y fichas
+val FIELD get() = c(0xFFEEF2FA, 0xFF202A3D)
+val SKY get() = c(0xFFDFE9FF, 0xFF171E2C)     // fondo de la conversación
+val SOFT get() = c(0xFFDFE9FF, 0xFF24304A)    // botones y cuadros suaves
+val YEL get() = c(0xFFFFD84D, 0xFF4B3C10)
+val INK get() = c(0xFF17213B, 0xFFE9EDF6)     // texto
+val MUT get() = c(0xFF4A546B, 0xFFA7B1C6)
+val BLU get() = c(0xFF2F4FD0, 0xFF8CA3FF)
+val RED get() = c(0xFFB3261E, 0xFFFF9A91)
+val BTN get() = c(0xFF17213B, 0xFFE3BF45)
+val ONBTN get() = c(0xFFFFFFFF, 0xFF17213B)
+val BOX get() = c(0xFF17213B, 0xFF28334A)
 
 fun Context.dp(v: Number) = (v.toFloat() * resources.displayMetrics.density + .5f).toInt()
 
@@ -40,7 +56,7 @@ object Font {
 
 fun round(c: Int, r: Float) = GradientDrawable().apply { setColor(c); cornerRadius = r }
 fun press(bg: Drawable?, r: Float, dark: Boolean = false): Drawable =
-    RippleDrawable(ColorStateList.valueOf(if (dark) 0x33FFFFFF else 0x1F17213B), bg, round(WHITE, r))
+    RippleDrawable(ColorStateList.valueOf(if (dark || com.panthercode.tether.dark) 0x33FFFFFF else 0x1F17213B), bg, round(WHITE, r))
 
 fun Context.text(s: CharSequence, size: Float = 16f, color: Int = INK, weight: Int = 400) = TextView(this).apply {
     text = s; textSize = size; setTextColor(color); typeface = Font.of(context, weight); includeFontPadding = false
@@ -51,7 +67,7 @@ fun Context.icon(id: Int, color: Int = INK) = ImageView(this).apply { setImageRe
 
 fun Context.iconBtn(id: Int, label: String, color: Int = INK, bg: Int? = null, f: () -> Unit) = icon(id, color).apply {
     contentDescription = label
-    background = press(bg?.let { round(it, dp(26).toFloat()) }, dp(26).toFloat(), bg == INK)
+    background = press(bg?.let { round(it, dp(26).toFloat()) }, dp(26).toFloat(), bg == NAVY)
     setOnClickListener { f() }
 }
 
@@ -72,8 +88,8 @@ enum class Kind { DARK, SOFT, PLAIN, YELLOW }
 fun Context.button(s: String, kind: Kind = Kind.DARK, icon: Int = 0, f: () -> Unit) = row {
     gravity = Gravity.CENTER
     val r = dp(27).toFloat()
-    val fg = if (kind == Kind.DARK) WHITE else INK
-    background = press(when (kind) { Kind.DARK -> round(INK, r); Kind.SOFT -> round(SKY, r); Kind.YELLOW -> round(YEL, r); Kind.PLAIN -> null }, r, kind == Kind.DARK)
+    val fg = if (kind == Kind.DARK) ONBTN else if (kind == Kind.YELLOW) NAVY else INK
+    background = press(when (kind) { Kind.DARK -> round(BTN, r); Kind.SOFT -> round(SOFT, r); Kind.YELLOW -> round(if (dark) BTN else GOLD, r); Kind.PLAIN -> null }, r, kind == Kind.DARK)
     if (icon != 0) put(icon(icon, fg), 24, 24, r = 10)
     put(text(s, 17f, fg, 600), WRAP_CONTENT)
     minimumHeight = dp(54)
@@ -82,7 +98,8 @@ fun Context.button(s: String, kind: Kind = Kind.DARK, icon: Int = 0, f: () -> Un
 }
 
 private val tones = intArrayOf(0xFFFFC2B3.toInt(), 0xFFBFE3D2.toInt(), 0xFFD9CCFF.toInt(), 0xFFBCD4FF.toInt(), 0xFFFFE08A.toInt())
-fun tone(onion: String) = tones[Math.floorMod(onion.hashCode(), tones.size)]
+private val nights = intArrayOf(0xFF6B3B30.toInt(), 0xFF2C5745.toInt(), 0xFF4C3F78.toInt(), 0xFF30487A.toInt(), 0xFF5E4A18.toInt())
+fun tone(onion: String) = (if (dark) nights else tones)[Math.floorMod(onion.hashCode(), tones.size)]
 
 fun Context.avatar(name: String, color: Int, size: Int) = text(initial(name), size * .42f, INK, 600).apply {
     gravity = Gravity.CENTER; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
@@ -98,8 +115,8 @@ fun TextView.face(app: App, name: String, onion: String, color: Int = tone(onion
 fun initial(name: String): String = name.trim().let { if (it.isEmpty()) "?" else String(Character.toChars(it.codePointAt(0))).uppercase() }
 
 fun Context.field(hint: String, value: String = "") = EditText(this).apply {
-    this.hint = hint; setText(value); textSize = 18f; setTextColor(INK); setHintTextColor(0xFF5B657C.toInt()); typeface = Font.of(context, 400)
-    background = GradientDrawable().apply { setColor(WHITE); setStroke(dp(2), INK); cornerRadius = dp(16).toFloat() }
+    this.hint = hint; setText(value); textSize = 18f; setTextColor(INK); setHintTextColor(MUT); typeface = Font.of(context, 400)
+    background = GradientDrawable().apply { setColor(BG); setStroke(dp(2), INK); cornerRadius = dp(16).toFloat() }
     pad(16, 0, 16, 0); minHeight = dp(56)
 }
 
@@ -114,7 +131,7 @@ class Switch(c: Context, var on: Boolean, label: String, val f: (Boolean) -> Uni
         setOnClickListener { on = !on; draw(true); f(on) }
     }
     private fun draw(anim: Boolean) {
-        track.background = round(if (on) BLU else 0xFF6B7488.toInt(), context.dp(16).toFloat())
+        track.background = round(if (on) BLUE else 0xFF6B7488.toInt(), context.dp(16).toFloat())
         val x = context.dp(if (on) 28 else 4).toFloat()
         if (anim) knob.animate().translationX(x).setDuration(120).start() else knob.translationX = x
     }

@@ -20,7 +20,7 @@ import java.io.File
 
 abstract class Screen(val a: Main) {
     val app get() = a.app
-    open val bar = WHITE
+    open val bar get() = BG
     open val lightText = false
     /** Sin capturas ni miniatura en la lista de apps abiertas. */
     open val secret = false
@@ -29,6 +29,8 @@ abstract class Screen(val a: Main) {
     open fun show() {}
     open fun hide() {}
     open fun refresh(onion: String?) {}
+    /** Ya no se va a volver a esta pantalla. */
+    open fun gone() {}
 }
 
 class Main : Activity() {
@@ -40,6 +42,7 @@ class Main : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        dark = night(); window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BG))
         root(if (app.ready) Chats(this) else Welcome(this))
         open(intent)
     }
@@ -48,6 +51,11 @@ class Main : Activity() {
 
     private fun open(i: Intent?) {
         if (!app.ready || i == null) return
+        if (i.action == "llamada" || i.action == "contestar") {
+            val yes = i.action == "contestar"; i.action = ""
+            if (app.calls.busy) { ring(); if (yes) pickUp(app.calls.video) } else root(Chats(this))
+            return
+        }
         val link = i.data?.toString(); val chat = i.getStringExtra("chat")
         i.data = null; i.removeExtra("chat")
         if (link != null) join(link)
@@ -55,34 +63,99 @@ class Main : Activity() {
         else if (i.action == "abrir") root(Chats(this))
     }
 
-    override fun onStart() { super.onStart(); front = true; app.screen = { top?.refresh(it) }; app.startLink(); app.kick(null); top?.show(); top?.refresh(null) }
+    override fun onStart() { super.onStart(); front = true; app.front = this; app.calls.listeners.add(bar); app.screen = { top?.refresh(it) }; app.startLink(); app.kick(null); top?.show(); top?.refresh(null) }
     override fun onStop() {
-        front = false; app.screen = null; top?.hide()
-        if (!app.on("fondo")) stopService(Intent(this, Link::class.java))
+        front = false; app.front = null; app.calls.listeners.remove(bar); app.screen = null; top?.hide()
+        if (!app.on("fondo") && !app.calls.busy) stopService(Intent(this, Link::class.java))
         super.onStop()
+    }
+
+    // --- Llamadas -------------------------------------------------------------------------------------
+
+    /** Con una llamada en marcha, en las demás pantallas hay una barra para volver a ella. */
+    private var barred = false
+    private val bar: () -> Unit = { if ((app.calls.busy && top !is Talking) != barred) top?.let(::set); if (app.calls.s == Calls.S.RINGING) ring() }
+
+    fun ring() { if (top !is Talking) go(Talking(this)) }
+    fun leaveCall() { val o = app.calls.onion; if (stack.size > 1) back() else { root(Chats(this)); if (app.db.contact(o) != null) go(Chat(this, o)) } }
+
+    fun call(onion: String, video: Boolean) {
+        if (app.calls.busy) { ring(); return }
+        if (app.db.get("ipok") == null) {
+            dialog().setTitle("Antes de llamar").setMessage("Los mensajes van por Tor, pero las llamadas van directas de móvil a móvil, porque Tor es demasiado lento para hablar.\n\nEso hace que la otra persona pueda ver tu dirección de internet (IP). También la ven Google y Cloudflare, que ayudan a los dos móviles a encontrarse, pero no pueden oír ni ver la llamada.")
+                .setPositiveButton("Entendido") { _, _ -> app.db.set("ipok", "1"); call(onion, video) }.setNegativeButton("Cancelar", null).show()
+            return
+        }
+        withCall(video) { val c = app.db.contact(onion); if (it && c != null) { app.calls.call(c, video); if (top is Talking) swap(Talking(this)) else go(Talking(this)) } }
+    }
+    fun pickUp(video: Boolean) = withCall(video) { if (it) app.calls.answer(video) }
+
+    private fun withCall(video: Boolean, f: (Boolean) -> Unit) {
+        val need = listOfNotNull(Manifest.permission.RECORD_AUDIO, if (video) Manifest.permission.CAMERA else null).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (need.isEmpty()) { f(true); return }
+        camera = { _ ->
+            val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (!mic) say("Sin permiso de micrófono no se puede hablar"); f(mic)
+        }
+        requestPermissions(need.toTypedArray(), 2)
+    }
+
+    fun askScreen(sure: Boolean = false) {
+        if (!sure) {
+            dialog().setTitle("Compartir pantalla").setMessage("${app.calls.name} verá todo lo que salga en tu pantalla, también los avisos que te lleguen, hasta que toques Parar.\n\nNo abras el banco ni escribas contraseñas mientras compartes.")
+                .setPositiveButton("Compartir") { _, _ -> askScreen(true) }.setNegativeButton("Cancelar", null).show()
+            return
+        }
+        val m = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+        @Suppress("DEPRECATION") startActivityForResult(if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay()) else m.createScreenCaptureIntent(), 10)
     }
 
     private fun set(s: Screen) {
         val v = s.view ?: s.build().also { s.view = it }
         @Suppress("DEPRECATION") run {
             window.statusBarColor = s.bar
-            var f = if (s.lightText) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            if (Build.VERSION.SDK_INT >= 26) { window.navigationBarColor = if (s.lightText) s.bar else WHITE; if (!s.lightText) f = f or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
+            val light = s.lightText || dark
+            var f = if (light) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            if (Build.VERSION.SDK_INT >= 26) { window.navigationBarColor = if (s.lightText) s.bar else BG; if (!light) f = f or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
             window.decorView.systemUiVisibility = f
         }
         if (s.secret) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(window.decorView.windowToken, 0)
-        setContentView(v)
+        val talk = s is Talking; barred = app.calls.busy && !talk
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(talk); setTurnScreenOn(talk) }
+        else @Suppress("DEPRECATION") { val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON; if (talk) window.addFlags(f) else window.clearFlags(f) }
+        (v.parent as? android.view.ViewGroup)?.removeView(v)
+        setContentView(if (!barred) v else col {
+            put(row {
+                setBackgroundColor(BLUE); put(context.icon(if (app.calls.screen) R.drawable.i_screen else R.drawable.i_tel, WHITE), 20, 20)
+                put(context.text(if (app.calls.screen) "${app.calls.name} ve tu pantalla" else "En llamada con ${app.calls.name}", 15f, WHITE, 500).oneLine(), 0, weight = 1f, l = 10); put(context.text("Volver", 15f, WHITE, 600), -2)
+                setOnClickListener { ring() }
+            }.pad(20, 0, 20, 0), h = 46)
+            put(v, h = 0, weight = 1f)
+        })
         if (front) { s.show(); s.refresh(null) }
     }
 
     fun go(s: Screen) { if (front) top?.hide(); stack.add(s); set(s) }
-    fun swap(s: Screen) { if (front) top?.hide(); stack.removeLast1(); stack.add(s); set(s) }
-    fun root(s: Screen) { if (front) top?.hide(); stack.clear(); stack.add(s); set(s) }
-    fun back() { if (stack.size <= 1) { moveTaskToBack(true); return }; if (front) top?.hide(); stack.removeLast1(); set(stack.last()) }
+    fun swap(s: Screen) { if (front) top?.hide(); stack.lastOrNull()?.gone(); stack.removeLast1(); stack.add(s); set(s) }
+    fun root(s: Screen) { if (front) top?.hide(); stack.forEach { it.gone() }; stack.clear(); stack.add(s); set(s) }
+    fun back() { if (stack.size <= 1) { moveTaskToBack(true); return }; if (front) top?.hide(); stack.last().gone(); stack.removeLast1(); set(stack.last()) }
     private fun ArrayList<Screen>.removeLast1() { if (isNotEmpty()) removeAt(size - 1) }
 
     @Deprecated("Deprecated in Java") override fun onBackPressed() = back()
+
+    private fun night(): Boolean = when (app.db.get("tema")) {
+        "1" -> false; "2" -> true
+        else -> resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+    /** Vuelve a dibujar todo si ha cambiado el modo noche. */
+    fun paint() {
+        val n = night(); if (n == dark) { top?.let { if (it is Prefs) { it.view = null; set(it) } }; return }
+        dark = n; window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BG))
+        if (front) top?.hide(); stack.forEach { it.gone(); it.view = null }; top?.let(::set)
+    }
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); paint() }
+    fun dialog(): android.app.AlertDialog.Builder = android.app.AlertDialog.Builder(this, if (dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert)
 
     fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
@@ -97,6 +170,8 @@ class Main : Activity() {
         root(Chats(this)); go(Chat(this, i.onion))
         return true
     }
+
+    override fun onDestroy() { stack.forEach { it.gone() }; super.onDestroy() }
 
     fun withCamera(f: (Boolean) -> Unit) {
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) f(true)
@@ -114,14 +189,21 @@ class Main : Activity() {
     private fun choose(type: String, many: Boolean) = Intent(Intent.ACTION_GET_CONTENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many)
     private val shot get() = File(File(cacheDir, "camara").apply { mkdirs() }, "foto.jpg")
 
-    fun pickFace() = wait("cara|", choose("image/*", false))
-    fun pickPhotos(onion: String) = wait("fotos|$onion", choose("image/*", true))
+    /** La galería del móvil: en Android 13 o más, el selector del sistema; antes, la app de galería. */
+    private fun gallery(many: Boolean): Intent {
+        if (Build.VERSION.SDK_INT >= 33) return Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*").apply { if (many) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 20) }
+        val i = Intent(Intent.ACTION_PICK).setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many)
+        return if (i.resolveActivity(packageManager) != null) i else choose("image/*", many)
+    }
+    fun pickFace() = dialog().setTitle("Foto de perfil").setItems(arrayOf("Hacer una foto", "Elegir de la galería")) { _, n -> if (n == 0) snap("caracam|") else wait("cara|", gallery(false)) }.show()
+    fun pickPhotos(onion: String) = wait("fotos|$onion", gallery(true))
     fun pickFile(onion: String) = wait("archivo|$onion", choose("*/*", true))
-    fun takePhoto(onion: String) = withCamera {
+    fun takePhoto(onion: String) = snap("camara|$onion")
+    private fun snap(what: String) = withCamera {
         if (!it) { say("Sin permiso de cámara no se puede hacer la foto"); return@withCamera }
         shot.delete()
         val u = uri(shot, "foto.jpg")
-        wait("camara|$onion", Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        wait(what, Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .apply { clipData = android.content.ClipData.newRawUri("", u) })
     }
 
@@ -144,6 +226,7 @@ class Main : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, d: Intent?) {
+        if (req == 10) { if (res == RESULT_OK && d != null) app.calls.share(d); return }
         if (req != 9) return
         val w = (app.db.get("espera") ?: "").split('|'); app.db.set("espera", "")
         if (res != RESULT_OK || w.size < 2) return
@@ -154,6 +237,7 @@ class Main : Activity() {
         }
         when (w[0]) {
             "cara" -> us.firstOrNull()?.let { u -> work("No se puede usar esa foto") { app.pics.setMine(u) } }
+            "caracam" -> work("No ha salido la foto") { app.pics.setMine(Uri.fromFile(shot)); shot.delete() }
             "fotos" -> us.take(20).forEach { u -> work("No se puede leer esa foto") { app.sendFile(onion, Msg.PHOTO, "", app.pics.shrink(u)) } }
             "camara" -> work("No ha salido la foto") { app.sendFile(onion, Msg.PHOTO, "", app.pics.shrink(Uri.fromFile(shot))); shot.delete() }
             "archivo" -> us.take(20).forEach { u -> work("No se puede leer ese archivo") { val (f, n) = app.pics.take(u); app.sendFile(onion, Msg.FILE, n, f) } }

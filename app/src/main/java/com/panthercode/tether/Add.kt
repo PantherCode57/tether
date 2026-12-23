@@ -22,7 +22,7 @@ import com.journeyapps.barcodescanner.DefaultDecoderFactory
 
 fun qr(s: String): Bitmap {
     val m = QRCodeWriter().encode(s, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L))
-    val px = IntArray(m.width * m.height) { if (m[it % m.width, it / m.width]) INK else WHITE }
+    val px = IntArray(m.width * m.height) { if (m[it % m.width, it / m.width]) NAVY else WHITE }
     return Bitmap.createBitmap(px, m.width, m.height, Bitmap.Config.ARGB_8888)
 }
 
@@ -37,7 +37,7 @@ class Code(a: Main) : Screen(a) {
             put(FrameLayout(context).apply {
                 background = round(WHITE, context.dp(20).toFloat()); pad(16, 16, 16, 16)
                 img = ImageView(context).apply { contentDescription = "Tu código QR" }; addView(img, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-                wait = context.text("Preparando tu código…", 16f, MUT).apply { gravity = Gravity.CENTER }; addView(wait, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                wait = context.text("Preparando tu código…", 16f, NAVY).apply { gravity = Gravity.CENTER }; addView(wait, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }, 248, 248)
             put(context.text(app.db.get("name") ?: "", 22f, INK, 700).apply { gravity = Gravity.CENTER }, t = 14)
         }.pad(20, 22, 20, 18), l = 24, r = 24)
@@ -63,7 +63,7 @@ class Far(a: Main) : Screen(a) {
     override fun build() = page("", {
         heading("Invita a alguien que está lejos", "Mándale este enlace por donde quieras. Al abrirlo, te llegará su petición.")
         put(context.col {
-            background = round(SKY, context.dp(20).toFloat())
+            background = round(SOFT, context.dp(20).toFloat())
             t = context.text("Preparando…", 17f, INK, 600); put(t)
             put(context.text("Vale para una sola persona y caduca en 24 horas.", 15f, MUT), t = 8)
         }.pad(20, 20, 20, 20), l = 24, r = 24, t = 24)
@@ -85,23 +85,23 @@ class Far(a: Main) : Screen(a) {
 }
 
 class Scan(a: Main) : Screen(a) {
-    override val bar = INK
+    override val bar get() = NAVY
     override val lightText = true
     private lateinit var cam: BarcodeView
     override fun build(): View = a.col {
-        setBackgroundColor(INK)
+        setBackgroundColor(NAVY)
         put(context.row { put(context.iconBtn(R.drawable.i_back, "Volver", WHITE) { a.back() }, 48, 48); put(context.text("Escanear", 20f, WHITE, 600), WRAP_CONTENT, l = 4) }.pad(8, 8, 8, 8), h = 64)
         put(context.col {
             gravity = Gravity.CENTER
             cam = BarcodeView(context).apply { decoderFactory = DefaultDecoderFactory(listOf(BarcodeFormat.QR_CODE)) }
             put(FrameLayout(context).apply {
                 clipToOutline = true; background = round(0xFF2A3757.toInt(), context.dp(28).toFloat())
-                foreground = android.graphics.drawable.GradientDrawable().apply { setStroke(context.dp(6), YEL); cornerRadius = context.dp(28).toFloat() }
+                foreground = android.graphics.drawable.GradientDrawable().apply { setStroke(context.dp(6), GOLD); cornerRadius = context.dp(28).toFloat() }
                 addView(cam, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }, 288, 288)
             put(context.text("Apunta la cámara al código de la otra persona", 18f, WHITE).apply { gravity = Gravity.CENTER }, 280, t = 28)
         }, h = 0, weight = 1f)
-        put(context.button("Enseñar mi código", Kind.SOFT) { a.back() }, l = 24, r = 24, b = 20)
+        put(context.button("Enseñar mi código", Kind.YELLOW) { a.back() }, l = 24, r = 24, b = 20)
     }
     private var warned = 0L
     override fun show() {
@@ -124,7 +124,7 @@ class Prefs(a: Main) : Screen(a) {
         val n = app.db.get("name") ?: ""
         put(context.row {
             background = press(round(YEL, context.dp(24).toFloat()), context.dp(24).toFloat())
-            put(context.avatar(n, WHITE, 60).apply { face(app, n, ME, WHITE) }, 60, 60)
+            put(context.avatar(n, CARD, 60).apply { face(app, n, ME, CARD) }, 60, 60)
             put(context.col { put(context.text(n, 20f, INK, 700).oneLine()); put(context.text("Nombre y foto", 15f), t = 2) }, 0, weight = 1f, l = 14)
             put(context.icon(R.drawable.i_next), 22, 22)
             setOnClickListener { view = null; a.go(Profile(a, false)) }
@@ -133,15 +133,19 @@ class Prefs(a: Main) : Screen(a) {
         line(R.drawable.i_key, "Palabras de seguridad", "Para recuperar tu cuenta") { a.go(Words(a, false)) }
         line(R.drawable.i_bell, "Avisos", "", Switch(context, app.on("avisos"), "Avisos") { app.turn("avisos", it); if (it) a.askAlerts() })
         line(R.drawable.i_bat, "Recibir con la pantalla apagada", "Gasta algo más de batería", Switch(context, app.on("fondo"), "Recibir con la pantalla apagada") { app.turn("fondo", it); if (it) a.askBattery() })
+        val names = arrayOf("Como el móvil", "Claro", "Oscuro"); val now = (app.db.get("tema") ?: "0").toInt()
+        line(R.drawable.i_moon, "Modo noche", names[now]) {
+            a.dialog().setTitle("Modo noche").setSingleChoiceItems(names, now) { d, i -> d.dismiss(); app.db.set("tema", "$i"); a.paint() }.show()
+        }
         put(context.text("Tether ${BuildConfig.VERSION_NAME} · versión de pruebas", 14f, MUT).apply { gravity = Gravity.CENTER }, t = 16)
     }, {
         put(context.row {
-            background = round(SKY, context.dp(18).toFloat())
+            background = round(SOFT, context.dp(18).toFloat())
             dot = View(context); put(dot, 12, 12); status = context.text("", 16f, INK, 500); put(status, 0, weight = 1f, l = 12)
         }.pad(16, 16, 16, 16))
     })
     override fun refresh(onion: String?) {
-        val (t, c) = when (app.tor) { Tor.State.READY -> "Listo para recibir mensajes" to BLU; Tor.State.STARTING -> "Conectando a la red Tor…" to YEL; Tor.State.OFF -> "Sin conexión" to RED }
+        val (t, c) = when (app.tor) { Tor.State.READY -> "Listo para recibir mensajes" to BLU; Tor.State.STARTING -> "Conectando a la red Tor…" to GOLD; Tor.State.OFF -> "Sin conexión" to RED }
         status.text = t; dot.background = round(c, a.dp(6).toFloat())
     }
 }

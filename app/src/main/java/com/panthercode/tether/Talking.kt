@@ -26,7 +26,7 @@ class Talking(a: Main) : Screen(a) {
     private lateinit var state: TextView
     private lateinit var pill: TextView
     private lateinit var flip: View
-    private lateinit var keys: LinearLayout
+    private lateinit var keys: View
     private lateinit var incoming: View
     private lateinit var ended: View
     private lateinit var sharing: View

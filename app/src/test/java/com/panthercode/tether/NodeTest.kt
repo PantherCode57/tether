@@ -37,7 +37,7 @@ class NodeTest {
         }
         return object : Pipe { override val input = java.io.DataInputStream(c.getInputStream()); override val output = java.io.DataOutputStream(raw); override fun close() = c.close() }
     }
-    fun tmp(n: Int) = File.createTempFile("x", ".bin").apply { writeBytes(ByteArray(n) { (it * 31 % 251).toByte() }) }
+    fun tmp(n: Int) = File.createTempFile("prueba", ".bin").apply { writeBytes(ByteArray(n) { (it * 31 % 251).toByte() }) }
     fun put(from: Node, to: Char, f: File, name: String, kind: Int = Msg.FILE, hash: String = f.inputStream().use(::hashOf)) = from.writeFile(addr(to), kind, name, f, hash)
 
     val a = node('a', "Ana"); val b = node('b', "Beto")

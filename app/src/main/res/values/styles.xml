@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tinta">#17213B</color>
+    <color name="amarillo">#FFD84D</color>
+    <style name="Tether" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:colorPrimary">@color/tinta</item>
+        <item name="android:colorAccent">#2F4FD0</item>
+        <item name="android:textColorPrimary">@color/tinta</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

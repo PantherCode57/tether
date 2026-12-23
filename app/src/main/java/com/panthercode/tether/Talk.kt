@@ -173,7 +173,7 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
         info = context.text("", 15f, WHITE).apply { background = round(INK, context.dp(18).toFloat()); pad(16, 14, 16, 14) }
         put(FrameLayout(context).apply { setBackgroundColor(SKY); pad(14, 0, 14, 12); addView(info) })
         input = EditText(context).apply {
-            hint = "Escribe un mensaje"; setHintTextColor(0xFF5B657C.toInt()); textSize = 17f; setTextColor(INK); typeface = Font.of(context, 400)
+            hint = "Mensaje"; setHintTextColor(0xFF5B657C.toInt()); textSize = 17f; setTextColor(INK); typeface = Font.of(context, 400)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
             typeface = Font.of(context, 400); maxLines = 5; filters = arrayOf(InputFilter.LengthFilter(4000)); background = round(0xFFEEF2FA.toInt(), context.dp(26).toFloat())
             pad(20, 10, 20, 10); minHeight = context.dp(52); id = R.id.campo
@@ -282,7 +282,7 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
     }
 
     private fun file(mine: Boolean): Hold {
-        val name = a.text("", 16f, INK, 500).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }; val size = a.text("", 14f, MUT)
+        val name = a.text("", 16f, INK, 500).apply { maxLines = 3 }; val size = a.text("", 14f, MUT)
         val time = a.text("", 13f, MUT); val mk = a.icon(R.drawable.i_check)
         val b = a.col {
             background = shape(mine)
@@ -293,7 +293,7 @@ class Chat(a: Main, private val onion: String) : Screen(a) {
             put(context.row { put(time, WRAP_CONTENT); if (mine) put(mk, 15, 15, l = 4) }, WRAP_CONTENT, t = 4, g = Gravity.END)
         }.pad(12, 12, 12, 8)
         return Hold(frame(mine, b)) { m ->
-            m as Msg; name.text = m.body; size.text = bytes(m.size); time.text = foot(m); if (mine) mark(mk, m)
+            m as Msg; name.text = if (m.body.length > 36) m.body.take(23) + "…" + m.body.takeLast(12) else m.body; size.text = bytes(m.size); time.text = foot(m); if (mine) mark(mk, m)
             b.setOnClickListener { a.openFile(m) }; b.setOnLongClickListener { menu(m) }
         }
     }

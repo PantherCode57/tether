@@ -71,7 +71,7 @@ class Profile(a: Main, private val first: Boolean) : Screen(a) {
                 override fun onTextChanged(s: CharSequence?, x: Int, y: Int, z: Int) {}
             })
             put(context.text("Tu nombre", 15f, INK, 500), t = 12, l = 24, r = 24)
-            put(name, t = 8, l = 24, r = 24)
+            put(name, h = 56, t = 8, l = 24, r = 24)
         }, {
             put(context.button(if (first) "Continuar" else "Guardar") {
                 val n = name.text.toString().trim()

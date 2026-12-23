@@ -123,6 +123,7 @@ class PhoneTest {
         val t0 = System.currentTimeMillis()
         ActivityScenario.launch(Main::class.java).use { sc ->
             until(240, "Tor listo") { app.tor == Tor.State.READY }
+            Tor.knock(app)!!.let { assertTrue(it.getInfo("version").isNotEmpty()); assertEquals(Tor.socks, Tor.socksOf(it)) }
             Log.i(TAG, "PRUEBA tor listo en ${(System.currentTimeMillis() - t0) / 1000} s")
             val mem = Mem().apply { set("name", "Lucía") }; var lucia: Node? = null; var cara: ByteArray? = null
             val srv = Tor.Server { i, o -> lucia!!.serve(i, o) }
@@ -190,7 +191,7 @@ class PhoneTest {
             until(30, "que Lucía vea mi cámara") { l1.frames > 10 && "camara" in l1.told }; Log.i(TAG, "PRUEBA cámara ${l1.w}x${l1.h}")
             l1.film(); until(20, "ver a Lucía") { calls.theirView == "camara" }; Thread.sleep(2500); real("32-videollamada")
             var f0 = l1.frames; sc.onActivity { it.askScreen(true) }
-            until(40, "que Lucía vea mi pantalla") { "pantalla" in l1.told && l1.frames > f0 + 2 && l1.h > l1.w }; Log.i(TAG, "PRUEBA pantalla ${l1.w}x${l1.h}"); real("33-compartiendo")
+            until(40, "que Lucía vea mi pantalla") { "pantalla" in l1.told && l1.frames > f0 + 2 && l1.h * 10 >= l1.w * 19 }; Log.i(TAG, "PRUEBA pantalla ${l1.w}x${l1.h}"); real("33-compartiendo")
             sc.onActivity { it.back() }; real("34-barra-de-llamada")
             sc.onActivity { it.ring(); calls.unshare() }; until(10, "parar de compartir") { "nada" in l1.told }
             sc.onActivity { calls.turnMic() }; until(10, "micro apagado") { "false" in l1.told }; real("35-micro-apagado")

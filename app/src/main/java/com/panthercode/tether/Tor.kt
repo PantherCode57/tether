@@ -6,12 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.ConnectivityManager
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
 import android.net.Network
 import android.os.IBinder
 import android.util.Base64
 import android.util.Log
 import net.freehaven.tor.control.RawEventListener
 import net.freehaven.tor.control.TorControlCommands
+import net.freehaven.tor.control.TorControlConnection
 import org.json.JSONObject
 import org.torproject.jni.TorService
 import java.io.DataInputStream
@@ -30,7 +33,23 @@ object Tor {
     enum class State { OFF, STARTING, READY }
     const val PORT = 7117
     @Volatile var socks = 0
-    @Volatile var control: net.freehaven.tor.control.TorControlConnection? = null
+    @Volatile var control: TorControlConnection? = null
+
+    private fun door(c: Context) = java.io.File(TorService.getTorrc(c).parentFile, "data/ControlSocket")
+
+    /**
+     * Habla con Tor por su puerta de control sin pasar por la librería, que a veces llama un
+     * instante antes de que Tor escuche ("Connection refused") y ya no lo vuelve a intentar.
+     */
+    fun knock(c: Context): TorControlConnection? {
+        if (!door(c).exists()) return null
+        val s = LocalSocket()
+        return try {
+            s.connect(LocalSocketAddress(door(c).path, LocalSocketAddress.Namespace.FILESYSTEM))
+            TorControlConnection(s.inputStream, s.outputStream).apply { launchThread(true); authenticate(ByteArray(0)) }
+        } catch (e: IOException) { runCatching { s.close() }; null }
+    }
+    fun socksOf(c: TorControlConnection) = c.getInfo("net/listeners/socks").trim().trim('"').substringBefore('"').substringAfterLast(':').toInt()
 
     /** Manda una trama a una dirección .onion y espera la respuesta. */
     fun send(onion: String, j: JSONObject): JSONObject = open(onion, 45_000).use { it.ask(j) }
@@ -85,17 +104,28 @@ class Link : Service() {
     private var server: Tor.Server? = null
     @Volatile private var alive = true
     @Volatile private var tor: TorService? = null
+    @Volatile private var own: TorControlConnection? = null
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(n: ComponentName, b: IBinder) {
             val t = (b as TorService.LocalBinder).service; tor = t
-            thread(name = "arranque") { try { up(t) } catch (e: Exception) { Log.e(TAG, "Tor no arranca", e); if (alive) app.tor = Tor.State.OFF } }
+            thread(name = "arranque") { try { up(t) } catch (e: Exception) { Log.e(TAG, "Tor no arranca", e); if (alive) again() } }
         }
         override fun onServiceDisconnected(n: ComponentName) { tor = null; Tor.socks = 0; app.tor = Tor.State.OFF }
     }
 
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(n: Network) { app.kick(null) }
+    }
+
+    /** Si algo ha ido mal al arrancar, se apaga Tor y se empieza de nuevo al poco. */
+    private fun again() {
+        app.tor = Tor.State.OFF; server?.stop(); server = null; Tor.socks = 0
+        runCatching { (Tor.control ?: Tor.knock(this))?.signal("SHUTDOWN") }; Tor.control = null
+        app.ui.post {
+            runCatching { unbindService(conn) }
+            app.ui.postDelayed({ if (alive) { app.tor = Tor.State.STARTING; bindService(Intent(this, TorService::class.java), conn, Context.BIND_AUTO_CREATE) } }, 6000)
+        }
     }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -117,15 +147,20 @@ class Link : Service() {
 
     private fun up(t: TorService) {
         val end = System.currentTimeMillis() + 90_000
-        while (alive && (t.torControlConnection == null || t.socksPort <= 0)) {
-            if (System.currentTimeMillis() > end) throw IOException("Tor no responde")
-            Thread.sleep(150)
+        val mine = System.currentTimeMillis() + 4_000
+        var c: TorControlConnection? = null; var port = 0
+        while (alive && c == null) {
+            if (t.torControlConnection != null && t.socksPort > 0) { c = t.torControlConnection; port = t.socksPort }
+            else if (System.currentTimeMillis() > end) throw IOException("Tor no responde")
+            else {
+                Thread.sleep(150)
+                if (System.currentTimeMillis() > mine) { c = Tor.knock(this); if (c != null) { port = Tor.socksOf(c); own = c; Log.i(TAG, "tor: por la puerta propia") } else Thread.sleep(500) }
+            }
         }
-        if (!alive) return
-        val c = t.torControlConnection
+        if (!alive || c == null) return
         val srv = Tor.Server { i, o -> app.awake(20_000); app.node.serve(i, o) }
         server = srv
-        Tor.socks = t.socksPort
+        Tor.socks = port
 
         val published = java.util.concurrent.CountDownLatch(1)
         c.addRawEventListener(RawEventListener { k, d -> if (k == "HS_DESC" && d != null && d.startsWith("UPLOADED")) published.countDown() })
@@ -142,6 +177,8 @@ class Link : Service() {
     override fun onDestroy() {
         alive = false
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
+        // Si la librería no llegó a conectar, tampoco sabría apagarlo.
+        own?.let { c -> thread { runCatching { c.signal("SHUTDOWN") } } }
         server?.stop(); Tor.socks = 0; Tor.control = null
         runCatching { unbindService(conn) }
         app.tor = Tor.State.OFF
